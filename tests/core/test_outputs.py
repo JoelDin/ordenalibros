@@ -39,7 +39,7 @@ EVIL = '</script><script>alert("x")</script><!-- &amp; @@DATA@@ \u2028'
 
 @pytest.fixture
 def books(tmp_path):
-    root = tmp_path / "My <library>"
+    root = tmp_path / "My &lt; library"
     epub(
         root / "a.epub",
         "A",
@@ -132,7 +132,7 @@ def test_html_is_safe_and_self_contained(books, tmp_path):
     root, items = books
     page = export(tmp_path / "l.html", items, "html", root).read_text(encoding="utf-8")
     assert page.count("<script") == 3 and page.count("</script>") == 3 and "alert(" in page
-    assert "<title>My &lt;library&gt;</title>" in page and "<library>" not in page
+    assert "<title>My &amp;lt; library</title>" in page
     rows = json.loads(re.search(r'id="data">(.*?)</script>', page, re.S)[1])
     assert rows[1]["t"] == '</script><script>alert("x")</script><!-- &amp; @@DATA@@'
     assert rows[0]["c"].startswith("data:image/jpeg;base64,") and "c" not in rows[1]

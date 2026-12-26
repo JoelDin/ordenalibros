@@ -99,14 +99,18 @@ def test_awkward_names_survive_the_whole_trip(tmp_path):
     names += [b"COM1.epub", b" lead.epub", b"a:b*c?.epub", b'q"<>|.epub', b"..hid.EPUB", b"back\\slash.epub"]
     os.makedirs(root)
     for i, name in enumerate(names):
-        with open(os.path.join(os.fsencode(root), name), "wb") as f:
-            f.write(b"%d" % i)
+        try:
+            with open(os.path.join(os.fsencode(root), name), "wb") as f:
+                f.write(b"%d" % i)
+        except (OSError, ValueError):
+            pass  # Windows and macOS refuse some of these names, or take two of them for the same
     before = snapshot(root)
     found = analyze(root).books
     out = tmp_path / "out"
     items = plan(found, out)
     report = copy(items)
-    assert report.count(CopyStatus.COPIED) == len(items) >= len(set(names)) - 1  # «..hid» is hidden
+    assert report.count(CopyStatus.COPIED) == len(items)
+    assert len(items) == sum(not n.startswith(".") for n in os.listdir(root)) >= 8  # «..hid» is hidden
     for i in items:
         assert i.target.read_bytes() == i.source.read_bytes() and out in i.target.parents
         relative = i.target.relative_to(out)

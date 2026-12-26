@@ -27,6 +27,7 @@ def main() -> int:
             os.environ[name] = str(Path(work, "home"))
         sys.path.insert(0, str(ROOT / "src"))
         import make_demo
+
         from ordenalibros.gui.screenshots import render
 
         library = Path(work, "My books")  # this name is visible in the pictures

@@ -16,8 +16,8 @@ with a spreadsheet of everything you own.
 [Download](#download) · [How it works](#how-it-works) · [Features](#features) · [Command line](#command-line) · [FAQ](#faq)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/library-dark.png">
-  <img src="docs/img/library-light.png" width="900" alt="The library window: book covers standing on shelves, with genres and authors on the left">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/library-dark.webp">
+  <img src="docs/img/library-light.webp" width="900" alt="The library window: book covers standing on shelves, with genres and authors on the left">
 </picture>
 
 </div>
@@ -68,15 +68,15 @@ ordenalibros
 you check those first instead of all of them.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/detail-dark.png">
-  <img src="docs/img/detail-light.png" width="900" alt="A selected book with its cover, editable details and a note on how reliable the author is">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/detail-dark.webp">
+  <img src="docs/img/detail-light.webp" width="900" alt="A selected book with its cover, editable details and a note on how reliable the author is">
 </picture>
 
 **3. Make the sorted copy.** Choose how to name the folders and see the result before anything is written.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/organise-dark.png">
-  <img src="docs/img/organise-light.png" width="900" alt="The copy page, with the folder pattern on the left and a preview of the resulting folders on the right">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/organise-dark.webp">
+  <img src="docs/img/organise-light.webp" width="900" alt="The copy page, with the folder pattern on the left and a preview of the resulting folders on the right">
 </picture>
 
 ```text
@@ -109,8 +109,8 @@ books/                                      sorted/
 | **Yours** | Light and dark themes. English, Spanish and Galician. |
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/stats-dark.png">
-  <img src="docs/img/stats-light.png" width="900" alt="Statistics: number of books, authors and series, and bar charts by genre, author, language and format">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/stats-dark.webp">
+  <img src="docs/img/stats-light.webp" width="900" alt="Statistics: number of books, authors and series, and bar charts by genre, author, language and format">
 </picture>
 
 <sub>The books in these pictures are a demo library of public-domain classics, with covers drawn for it.</sub>

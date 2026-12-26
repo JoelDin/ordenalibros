@@ -262,7 +262,7 @@ def test_check_destination(library, tmp_path):
     assert "itself" in check_destination(root, tmp_path / "link")
     assert "itself" in check_destination(tmp_path / "link", root)
     assert check_destination(root, root / "a.epub") == check_destination(root, root / "a.epub/x") != None  # noqa: E711
-    if os.geteuid():
+    if os.name == "posix" and os.geteuid():  # root and Windows ignore the mode
         out.mkdir(mode=0o500)
         assert check_destination(root, out / "x") == "You cannot write in the destination"
     assert free_space(tmp_path / "not/yet") > 0
