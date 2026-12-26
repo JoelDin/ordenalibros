@@ -1,0 +1,176 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:  # builds and tests everything without publishing
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        name: Read the version and compare it with the tag
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/ordenalibros/__init__.py)
+          test -n "$version"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match __version__ $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [tests, version]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: windows, os: windows-2025}
+          - {name: macos-arm64, os: macos-15, dmg: OrdenaLibros-macOS-AppleSilicon.dmg}
+          - {name: macos-x64, os: macos-15-intel, dmg: OrdenaLibros-macOS-Intel.dmg}
+          # The oldest Ubuntu available: the app needs at least the glibc of the machine that builds it.
+          - {name: linux, os: ubuntu-24.04}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install the system libraries Qt needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            desktop-file-utils file libdbus-1-3 libegl1 libfontconfig1 libgl1 libglib2.0-0t64 libwayland-client0 \
+            libwayland-cursor0 libwayland-egl1 libx11-xcb1 libxcb-cursor0 libxcb-glx0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-render0 libxcb-shape0 libxcb-shm0 libxcb-sync1 \
+            libxcb-util1 libxcb-xfixes0 libxcb-xkb1 libxkbcommon-x11-0 libxkbcommon0
+      - run: pip install -r packaging/requirements.txt
+      - name: Leave out the GTK theme plugin, which would bundle all of GTK
+        if: runner.os == 'Linux'
+        run: rm "$(python -c 'import PySide6; print(PySide6.__path__[0])')/Qt/plugins/platformthemes/libqgtk3.so"
+      - if: runner.os == 'macOS'
+        run: packaging/macos/make_icns.sh
+
+      - name: Build
+        run: python -m PyInstaller --noconfirm --clean packaging/ordenalibros.spec
+      - name: Smoke test the frozen app
+        run: |
+          case "$RUNNER_OS" in
+            Windows) program=dist/OrdenaLibros/OrdenaLibros.exe ;;
+            macOS) program=dist/OrdenaLibros.app/Contents/MacOS/OrdenaLibros ;;
+            Linux) program=dist/OrdenaLibros/ordenalibros ;;
+          esac
+          python packaging/smoke_test.py "$program"
+          du -sh dist/*
+
+      - name: Package for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --version=6.7.1 --no-progress -y
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          & $iscc "/DAppVersion=$env:VERSION" packaging\windows\installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive -Path dist\OrdenaLibros -DestinationPath dist\release\OrdenaLibros-Windows-Portable.zip
+      - name: Install, test and uninstall on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $folder = "$env:RUNNER_TEMP\installed"
+          $setup = Start-Process -Wait -PassThru dist\release\OrdenaLibros-Windows-Setup.exe `
+            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$folder"
+          if ($setup.ExitCode) { exit $setup.ExitCode }
+          python packaging\smoke_test.py "$folder\OrdenaLibros.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Start-Process -Wait "$folder\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES"
+
+      - name: Package for macOS
+        if: runner.os == 'macOS'
+        env:
+          DMG: ${{ matrix.dmg }}
+        run: packaging/macos/make_dmg.sh "dist/release/$DMG"
+
+      - name: Package for Linux
+        if: runner.os == 'Linux'
+        run: |
+          desktop-file-validate packaging/linux/*.desktop
+          packaging/linux/build.sh
+      - name: Test the AppImage and the installed .tar.gz
+        if: runner.os == 'Linux'
+        run: |
+          APPIMAGE_EXTRACT_AND_RUN=1 python packaging/smoke_test.py dist/release/OrdenaLibros-Linux-x86_64.AppImage
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf dist/release/OrdenaLibros-Linux-x86_64.tar.gz -C "$RUNNER_TEMP/unpacked"
+          "$RUNNER_TEMP/unpacked/OrdenaLibros/install.sh"
+          python packaging/smoke_test.py "$HOME/.local/bin/ordenalibros"
+          "$RUNNER_TEMP/unpacked/OrdenaLibros/install.sh" --uninstall
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [build, version]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write  # create the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Checksums
+        working-directory: files
+        run: |
+          for name in Windows-Setup.exe Windows-Portable.zip macOS-AppleSilicon.dmg macOS-Intel.dmg \
+              Linux-x86_64.AppImage Linux-x86_64.tar.gz; do
+            test -s "OrdenaLibros-$name"
+          done
+          sha256sum OrdenaLibros-* | tee SHA256SUMS
+      - name: Publish
+        run: |
+          # The notes are the section of this version in the changelog.
+          awk -v title="## $VERSION" 'index($0, "## ") == 1 {inside = (index($0, title) == 1); next} inside' \
+            CHANGELOG.md > notes.md
+          test -s notes.md
+          # A draft first, so nobody sees a release with half of its files.
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "OrdenaLibros $VERSION" \
+            --notes-file notes.md files/*
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

@@ -1,0 +1,32 @@
+name: Wrong author, series or genre
+description: A book was identified wrongly
+labels: [metadata]
+body:
+  - type: markdown
+    attributes:
+      value: Please do not attach the book itself unless it is in the public domain.
+  - type: input
+    id: file
+    attributes:
+      label: Full file name, with its folder if it matters
+      placeholder: "Sherlock Holmes/doyle_-_study_in_scarlet (1).epub"
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: What OrdenaLibros said
+      placeholder: "Author: ...\nSeries: ...\nGenre: ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should say
+    validations:
+      required: true
+  - type: textarea
+    id: inside
+    attributes:
+      label: Metadata inside the file, if you know it
+      description: For example, what Calibre or your reader shows.

@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=OrdenaLibros
+GenericName=Ebook organizer
+GenericName[es]=Organizador de libros
+GenericName[gl]=Organizador de libros
+Comment=Sort your ebooks by author and series
+Comment[es]=Ordena tus libros por autor y saga
+Comment[gl]=Ordena os teus libros por autor e saga
+Exec=ordenalibros
+Icon=io.github.joeldin.ordenalibros
+Terminal=false
+Categories=Office;
+Keywords=ebook;epub;pdf;mobi;library;metadata;
+Keywords[es]=libro;epub;pdf;mobi;biblioteca;metadatos;
+Keywords[gl]=libro;epub;pdf;mobi;biblioteca;metadatos;
+StartupNotify=true
+StartupWMClass=ordenalibros

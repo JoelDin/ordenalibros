@@ -1,0 +1,16 @@
+OrdenaLibros is free software under the GNU AGPL, version 3 or later (see LICENSE).
+Source code: https://github.com/JoelDin/ordenalibros
+
+This download also contains:
+
+  Qt and PySide6      LGPL-3.0            https://code.qt.io
+  PyMuPDF and MuPDF   AGPL-3.0            https://github.com/pymupdf/PyMuPDF
+  openpyxl            MIT                 https://foss.heptapod.net/openpyxl/openpyxl
+  et_xmlfile          MIT                 https://foss.heptapod.net/openpyxl/et_xmlfile
+  Inter and Caladea   fonts; their licences are in the ordenalibros/assets/fonts folder
+  Python              PSF-2.0             https://www.python.org
+  OpenSSL             Apache-2.0          https://www.openssl.org
+  certifi             MPL-2.0             https://github.com/certifi/python-certifi
+  PyInstaller loader  GPL-2.0 with an exception that allows any use   https://pyinstaller.org
+
+Qt is loaded from separate library files, which you can replace with your own build of the same version.

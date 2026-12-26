@@ -1,8 +1,12 @@
 __pycache__/
 *.egg-info/
 .venv/
-dist/
-build/
+venv/
+/build/
+/dist/
 .pytest_cache/
 .ruff_cache/
-*.spec.bak
+.DS_Store
+Thumbs.db
+# Working copy of the app a build is made from
+/packaging/linux/AppDir/
