@@ -110,6 +110,7 @@ JUNK = {
         "user2|equipo|intel|root|test|ebook|"
         "ebooks|epub|pdf|kindle|amazon|quarkxpress|latex|tex|writer|cliente|guest|invitado|inconnu|"
         "unbekannt|sconosciuto|"
+        "alumno|alumna|operador|operator|nobody|compaq|valued acer customer|profesor|estudiante|student|hogar|familia|"
         "autor desconhecido|no author|sin autor|default|end user|registered user|valued customer|preferred customer"
     ).split("|")
 }
@@ -126,6 +127,14 @@ PARTICLES = set(
 _CAPITAL = r"A-ZÁÀÂÄÃÅÆÉÈÊËÍÌÎÏÓÒÔÖÕØÚÙÛÜÝÑÇŠŽČĆŁŚŻŐŰ"
 
 
+# Initials written as a word: «TJ Klune», «Tj Klune», «JRR Tolkien», «Rachel RP». Not «Dr Seuss» or «Louis XI».
+_INITIALS_TOGETHER = re.compile(
+    rf"^(?!(?:Dr|Mr|Ms|Sr|Jr|St|Ng|Mc|DR|MR|MS|SR|JR|ST)\b)"
+    rf"(?:[{_CAPITAL}]{{2,3}}|[B-DF-HJ-NP-TV-Z][bcdfghjklmnpqrstvwxz])(?=\s+[{_CAPITAL}]\w)"
+    rf"|(?<=[a-zà-ÿ]\s)(?![IVX]+$)[{_CAPITAL}]{{2}}$"
+)
+
+
 def author_name(s: str) -> str:
     """«ROWLING, J.K.» → «J. K. Rowling». Empty when it is not the name of an author."""
     s = tidy(s[:200].replace("_", " "))
@@ -138,6 +147,8 @@ def author_name(s: str) -> str:
     suffix = m and re.fullmatch(r"(?i)(jr|sr|ph\.?\s?d|m\.?d|ii|iii|iv)\.?", m[2])
     if m and not suffix and len(m[1].split()) <= 4 and len(m[2].split()) <= 4:
         s = f"{m[2]} {m[1]}"
+    if not s.isupper():
+        s = _INITIALS_TOGETHER.sub(lambda m: "".join(f"{x}." for x in m[0].upper()), s)
     s = re.sub(rf"\b([{_CAPITAL}])\.\s*(?=\S)", r"\1. ", s)
     if not (s.isupper() and len(s) > 4 and all(len(w) == 1 for w in s.split())):
         s = re.sub(rf"\b([{_CAPITAL}])\b(?!['’.])(?=\s)", r"\1.", s)

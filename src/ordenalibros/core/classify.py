@@ -10,6 +10,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
+from functools import lru_cache
 from pathlib import Path
 
 from . import genres
@@ -33,6 +34,7 @@ from .titles import (
     SERIES_ROMAN,
     TRAILING_NUM,
     FileName,
+    _without_noise,
     clean_title,
     edition_language,
     is_bad_title,
@@ -79,6 +81,8 @@ class _Library:
     series: set[str] = field(default_factory=set)  # names of series, which are not authors: «Harry Potter»
     author_first: int = 0  # «Author - Title» or «Title - Author»?
     author_last: int = 0
+    backed: Counter = field(default_factory=Counter)  # author key -> files that name them both inside and outside
+    helpers: set[str] = field(default_factory=set)  # who shared or translated books of many authors
     author_folders: set[str] = field(default_factory=set)  # folders whose subfolders are mostly people
 
 
@@ -152,7 +156,14 @@ def _learn(root: Path, cards: list[_Card]) -> _Library:
             if c.confidence in (HIGH, MEDIUM):
                 for a in c.authors:
                     spellings[author_key(a)][a] += 1
+    _find_helpers(cards, lib)
+    for k in lib.helpers:
+        spellings.pop(k, None)
     lib.series -= spellings.keys()
+    for c in cards:  # the ones only file names tell about need a spelling too
+        for p in c.name.pieces if lib.known else ():
+            if (k := _person_key(p)) in lib.known and k not in lib.helpers:
+                spellings[k][next(iter(people(p)), p)] += 1
     lib.known = {k: FAMOUS.get(k) or _best_spelling(c) for k, c in spellings.items()}
     lib.surnames = by_surname(lib.known.values())
 
@@ -166,10 +177,96 @@ def _learn(root: Path, cards: list[_Card]) -> _Library:
         for i, folder in enumerate(parents):
             siblings["/".join(parents[:i])].add(folder)
     for parent, folders in siblings.items():
-        people = sum(name_strength(author_name(f)) == 3 or author_key(f) in lib.known for f in folders)
-        if len(folders) >= 3 and people >= 0.6 * len(folders):
+        persons = sum(name_strength(author_name(f)) == 3 or author_key(f) in lib.known for f in folders)
+        if len(folders) >= 3 and persons >= 0.6 * len(folders):
             lib.author_folders.add(parent)
     return lib
+
+
+def _find_helpers(cards: list[_Card], lib: _Library) -> None:
+    """Many files carry the name of whoever translated or shared them as their author.
+
+    It shows when looking at the whole library: that name is never in the file names, and those
+    name several other authors, whom other files confirm.
+    """
+    for c in cards:
+        for a in c.authors if c.confidence in (HIGH, MEDIUM) else ():
+            if _in_words(c.path.stem, a):
+                lib.backed[author_key(a)] += 1
+    _back_by_names(cards, lib)
+    others: dict[str, Counter] = defaultdict(Counter)
+    files: Counter = Counter()
+    for c in cards:
+        if c.authors:
+            k = author_key(c.authors[0])
+            files[k] += 1
+            named = _backed_in_name(c, lib)
+            if named and named != k and not _in_words(c.path.stem, c.authors[0]):
+                others[k][named] += 1
+    for k, named in others.items():
+        if len(named) >= 2 and sum(named.values()) >= 0.3 * files[k] and lib.backed[k] < 0.1 * files[k]:
+            lib.helpers.add(k)
+    for c in cards:
+        if any(author_key(a) in lib.helpers for a in c.authors):
+            c.authors = [a for a in c.authors if author_key(a) not in lib.helpers]
+            c.confidence = _trust(c) if c.authors else NONE
+
+
+def _back_by_names(cards: list[_Card], lib: _Library) -> None:
+    """Authors whose books are all signed by others: «One - Ana Ruiz», «Two - Ana Ruiz», «Three - Ana Ruiz».
+
+    Two different signatures at least: with a single one, «Harry Potter - One» would make an author of him.
+    """
+    titles: dict[str, set[str]] = defaultdict(set)
+    signers: dict[str, set[str]] = defaultdict(set)
+    for c in cards:
+        pieces = [c.name.author, *c.name.pieces] if c.name.author else c.name.pieces
+        for p in {pieces[0], pieces[-1]} if len(pieces) > 1 else ():
+            if name_strength(author_name(p)) >= 2:
+                k = _person_key(p)
+                titles[k].update(key(x) for x in pieces if x is not p)
+                signers[k].update(author_key(a) for a in c.authors[:1])
+    for k, found in titles.items():
+        if len(found) >= 3 and len(signers[k] - {k}) >= 2 and k not in lib.series:
+            lib.backed[k] = max(lib.backed[k], len(found))
+            lib.known.setdefault(k, "")
+
+
+def _in_words(text: str, author: str) -> bool:
+    """Whether all the words of a name are in a text, in any order."""
+    return set(author_key(author).split()) <= set(_words(text))
+
+
+@lru_cache(4096)
+def _words(text: str) -> tuple[str, ...]:
+    text = re.sub(r"\b([A-Z])([A-Z])\b", r"\1 \2", text.replace("_", " "))
+    return tuple(re.findall(r"[^\W_]+", plain(text).replace("'", "").replace("’", "")))
+
+
+def _backed_in_name(c: _Card, lib: _Library, votes: int = 2) -> str:
+    """Key of an author that the file name states, and other files of the library confirm."""
+
+    def good(k: str) -> bool:
+        return k not in lib.helpers and (lib.backed[k] >= votes or (k in FAMOUS and " " in k))
+
+    for p in [c.name.author] if c.name.author else [*c.name.pieces[-1:], *c.name.pieces[:-1]]:
+        k = _person_key(p)
+        if good(k):
+            return k
+    # «Some_Title_Ana_Ruiz_&_Juan_Gil 2»: with nothing in between, at either end, where names go.
+    words = [w for w in _words(_without_noise(c.path.stem)) if not w.isdigit()]
+    for n in (4, 3, 2):
+        for start in (len(words) - n, 0) if len(words) > n else ():
+            k = " ".join(sorted(words[start : start + n]))
+            if good(k):
+                return k
+    # In the middle only for authors with several books, since a title may contain a name.
+    for n in (4, 3, 2):
+        for start in range(1, len(words) - n):
+            k = " ".join(sorted(words[start : start + n]))
+            if k not in lib.helpers and lib.backed[k] >= max(5, votes):
+                return k
+    return ""
 
 
 def _parents(c: _Card, root: Path) -> tuple[str, ...]:
@@ -217,6 +314,8 @@ def _trust(c: _Card) -> Confidence:
         if re.search(r"[a-z][A-Z]", a) or a.islower():
             return MEDIUM if printed else LOW
         return HIGH if printed or in_name else MEDIUM
+    if strength == 0 and re.search(r"\d", a):
+        return MEDIUM if printed else LOW  # «4a5 Something» signs like a program
     return HIGH if strength else MEDIUM
 
 
@@ -224,7 +323,21 @@ def _find_author(c: _Card, lib: _Library) -> None:
     holder = author_name(c.data.get("copyright") or "")
     if name_strength(holder) < 2:
         holder = ""
+    named = _backed_in_name(c, lib)
+    title_inside = c.authors and len(c.name.pieces) > 1 and key(c.authors[0]) in map(key, c.name.pieces)
+    if (
+        c.authors
+        and named
+        and named != author_key(c.authors[0])
+        and (title_inside or not any(_in_words(c.path.stem, a) for a in c.authors))
+    ):
+        # The file is named after one author and signed inside by another: usually whoever translated or shared it.
+        if named in FAMOUS or lib.backed[named] > lib.backed[author_key(c.authors[0])]:
+            c.author, c.confidence = lib.known.get(named) or FAMOUS[named], MEDIUM
+            return
     if c.authors and c.confidence in (HIGH, MEDIUM):
+        if not _in_words(c.path.stem, c.authors[0]) and _names_somebody_else(c):
+            c.confidence = LOW  # two different names and nothing to choose between them: let the user see it
         c.author, c.co_authors = lib.known.get(author_key(c.authors[0]), c.authors[0]), c.authors[1:]
         return
     claimed = c.authors[0] if c.authors else ""
@@ -235,6 +348,9 @@ def _find_author(c: _Card, lib: _Library) -> None:
         c.author = lib.known.get(k) or FAMOUS.get(k) or holder
         c.confidence = HIGH if sure else MEDIUM if name_strength(holder) == 3 else LOW
         return
+    if named:
+        c.author, c.confidence = lib.known.get(named) or FAMOUS[named], HIGH if lib.backed[named] >= 3 else MEDIUM
+        return
     if _author_from_name(c, lib) or _author_from_folder(c, lib):
         return
     found = _known_in_text(c.front, lib)
@@ -242,6 +358,13 @@ def _find_author(c: _Card, lib: _Library) -> None:
         c.author, c.confidence = found, LOW  # it might be a quote from another writer on the cover
     elif claimed:
         c.author, c.confidence = claimed, LOW
+
+
+def _names_somebody_else(c: _Card) -> bool:
+    """«Some Title - Ana Ruiz» with another author inside. Not «Jane Eyre - Some Publisher»: that is the title."""
+    title = key(clean_title(c.data.get("title") or ""))
+    ends = [c.name.author] if c.name.author else [c.name.pieces[0], c.name.pieces[-1]] if len(c.name.pieces) > 1 else []
+    return any(name_strength(author_name(p)) == 3 and key(p) not in title for p in ends)
 
 
 def _person_key(piece: str) -> str:

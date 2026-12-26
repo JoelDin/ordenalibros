@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 - 2026-12-26
+
+Better authors, after trying it on a real library of 40,000 files.
+
+- People who translated or shared books, and signed them inside, are no longer taken for their authors.
+- Finds the author in more untidy file names: «Title💋Author», «#2 Author - Title», «Title_Author_2».
+- «TJ Olmo», «Tj Olmo» and «T. J. Olmo» are the same person.
+- When the file name and the book give two different names and nothing settles it, the book is marked for review.
+- Audiobooks (M4B, and MP3, M4A, OPUS, OGG or FLAC files of 20 MB or more) are sorted too.
+
 ## 1.0.0 - 2026-12-26
 
 First public release of the desktop app.

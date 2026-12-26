@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 from .identifiers import sane_year
@@ -225,8 +226,19 @@ def _split_tight_dash(s: str) -> str:
     return s
 
 
+def _marks_to_dashes(s: str) -> str:
+    """«Some Title💋Ana Ruiz», «Some Title(TM)Ana Ruiz»: pictures and tags of who shared it, used as separators."""
+    s = re.sub(r"[\[(](?:TM|PV|ING|ESP|ENG|SPA)[\])]", " - ", s)
+    s = "".join(" - " if unicodedata.category(c) == "So" and c not in "©®™°" else c for c in s)
+    s = re.sub(rf"^#\s*{_NUM}[\s._\-–]+(?=[^\W\d])", r"\1 - ", s)  # «#2 Ana Ruiz - Some Title»
+    s = re.sub(r"\s+[~•│|]\s+", " - ", s)
+    s = re.sub(r"[\ufe0e\ufe0f\u200d]", "", s)
+    return re.sub(r"(?:[\s_]+-)+[\s_]*$|^(?:[\s_]*-[\s_]+)+", "", re.sub(r"(?:\s-\s\s*){2,}", " - ", s))
+
+
 def parse_file_name(stem: str) -> FileName:
     result = FileName(from_site=bool(_SITE_MARK.search(stem)))
+    stem = _marks_to_dashes(stem) or stem
     fields = [x.strip() for x in stem.split(" -- ")]
     if len(fields) > 2 and result.from_site and len(found := people(fields[1])) and name_strength(found[0]) >= 2:
         # Anna's Archive: «Title -- Author -- year -- publisher -- ISBN -- checksum -- ...», always in that order.
