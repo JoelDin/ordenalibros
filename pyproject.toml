@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ordenalibros"
+dynamic = ["version"]
+description = "Copia tu biblioteca de libros ordenada por autor y saga y crea un Excel con todos."
+readme = "README.md"
+authors = [{name = "JoelDin"}]
+requires-python = ">=3.10"
+dependencies = ["openpyxl>=3.1", "pymupdf>=1.24"]
+
+[project.gui-scripts]
+ordenalibros = "ordenalibros.__main__:main"
+
+[tool.setuptools]
+packages = ["ordenalibros"]
+
+[tool.setuptools.dynamic]
+version = {attr = "ordenalibros.__version__"}
