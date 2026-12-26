@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   # Not github.workflow: inside a release that would be the group of the release itself.
-  group: tests-${{ github.ref }}
+  # The event keeps a rehearsal of the release from cancelling the tests of the same branch.
+  group: tests-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
