@@ -13,7 +13,7 @@ with a spreadsheet of everything you own.
 ![Windows · macOS · Linux](https://img.shields.io/badge/Windows%20·%20macOS%20·%20Linux-1d6045)
 ![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-c98a1b)
 
-[Download](#download) · [How it works](#how-it-works) · [Features](#features) · [Command line](#command-line) · [FAQ](#faq)
+[Download](#install) · [How it works](#how-it-works) · [Features](#features) · [Command line](#command-line) · [FAQ](#faq)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/library-dark.webp">
@@ -26,7 +26,28 @@ with a spreadsheet of everything you own.
 - **Every copy is checked.** Each file is read back and compared with its original, and nothing is ever overwritten.
 - **Your library stays on your computer.** No account and no tracking. It goes online only when you press *Look up online*.
 
-## Download
+## Install
+
+One command downloads the latest version, checks it, installs it for your user and opens it. **Your system shows no
+"unknown developer" warning this way.** Run it again whenever you want to update.
+
+**Windows** 10, 11: press <kbd>Win</kbd> + <kbd>R</kbd>, type `powershell`, press <kbd>Enter</kbd> and paste this:
+
+```powershell
+irm https://raw.githubusercontent.com/JoelDin/ordenalibros/main/install.ps1 | iex
+```
+
+**macOS** 14 or newer, and **Linux** x86-64: open the *Terminal* app and paste this:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JoelDin/ordenalibros/main/install.sh | sh
+```
+
+You can read [`install.ps1`](install.ps1) and [`install.sh`](install.sh) first: they are short and change no security
+setting.
+
+<details>
+<summary><b>Download the files yourself</b></summary>
 
 | System | Recommended | Also available |
 |---|---|---|
@@ -34,13 +55,11 @@ with a spreadsheet of everything you own.
 | **macOS** 14 or newer | [Apple silicon](https://github.com/JoelDin/ordenalibros/releases/latest/download/OrdenaLibros-macOS-AppleSilicon.dmg) | [Intel](https://github.com/JoelDin/ordenalibros/releases/latest/download/OrdenaLibros-macOS-Intel.dmg) |
 | **Linux** x86-64 | [AppImage](https://github.com/JoelDin/ordenalibros/releases/latest/download/OrdenaLibros-Linux-x86_64.AppImage) | [.tar.gz with installer](https://github.com/JoelDin/ordenalibros/releases/latest/download/OrdenaLibros-Linux-x86_64.tar.gz) |
 
-<details>
-<summary><b>The first time you open it</b></summary>
+The app is not signed with a paid certificate, so files downloaded with a browser are stopped the first time:
 
-The downloads are not signed with a paid certificate, so your system may warn you once.
-
-- **Windows:** in the blue SmartScreen window choose *More info* › *Run anyway*.
-- **macOS:** try to open it, then go to *System Settings › Privacy & Security* and choose *Open Anyway*.
+- **Windows:** if the browser stops the download, choose *Keep*. In the blue window choose *More info* › *Run anyway*.
+- **macOS:** drag the app to *Applications* and try to open it. Choose *Done*, not *Move to Trash*. Then go to *System
+  Settings › Privacy & Security*, scroll down and choose *Open Anyway*.
 - **Linux:** make the AppImage executable with `chmod +x OrdenaLibros-Linux-x86_64.AppImage`. It needs a recent system:
   Ubuntu 24.04, Fedora 40, Debian 13 or newer.
 
