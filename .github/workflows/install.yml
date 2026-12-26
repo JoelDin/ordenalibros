@@ -1,0 +1,50 @@
+# Installs the published release with the commands of the README, as a user would, and opens it.
+name: Install commands
+on:
+  pull_request:
+    paths: [install.ps1, install.sh, .github/workflows/install.yml]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        shell: [powershell, pwsh]  # 5.1, the one in every Windows, and 7
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install, twice as an update
+        run: ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test_install.ps1
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install, twice as an update
+        run: |
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 2>/dev/null || true
+          sh < install.sh
+          if [ "$RUNNER_OS" = Linux ]; then
+              sh < install.sh
+              python3 packaging/smoke_test.py ~/.local/bin/ordenalibros
+              exit
+          fi
+          sleep 15
+          pgrep -lx OrdenaLibros
+          if xattr -r /Applications/OrdenaLibros.app | grep quarantine; then exit 1; fi
+          if sh < install.sh; then echo "It replaced an open app"; exit 1; fi
+          pkill -x OrdenaLibros; sleep 3
+          sh < install.sh
+          sleep 10
+          pgrep -lx OrdenaLibros
+          python3 packaging/smoke_test.py /Applications/OrdenaLibros.app/Contents/MacOS/OrdenaLibros
