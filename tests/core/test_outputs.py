@@ -108,7 +108,7 @@ def test_xlsx(books, tmp_path):
     sheets = load_workbook(export(tmp_path / "l.xlsx", items, "xlsx", root, copies, tmp_path / "copias"))
     assert sheets.sheetnames == ["Books", "Files", "By genre", "By author"]
     row = [c.value for c in sheets["Books"][2]]
-    assert (row[0], row[1], row[4], row[6], row[16]) == ("=1+1", "Ana Ruiz", 2, 1999, "Ana Ruiz/Faro")
+    assert (row[0], row[1], row[4], row[6], row[16]) == ("=1+1", "Ana Ruiz", 2, 1999, str(Path("Ana Ruiz/Faro")))
     assert all(c.data_type != "f" for sheet in sheets for line in sheet for c in line)
     assert [c.value for c in sheets["Files"][2]][:3] == ["a.epub", "Ana Ruiz/Faro/a.epub", "Copied"]
 
