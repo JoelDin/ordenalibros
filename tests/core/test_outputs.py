@@ -110,7 +110,7 @@ def test_xlsx(books, tmp_path):
     row = [c.value for c in sheets["Books"][2]]
     assert (row[0], row[1], row[4], row[6], row[16]) == ("=1+1", "Ana Ruiz", 2, 1999, str(Path("Ana Ruiz/Faro")))
     assert all(c.data_type != "f" for sheet in sheets for line in sheet for c in line)
-    assert [c.value for c in sheets["Files"][2]][:3] == ["a.epub", "Ana Ruiz/Faro/a.epub", "Copied"]
+    assert [c.value for c in sheets["Files"][2]][:3] == ["a.epub", str(Path("Ana Ruiz/Faro/a.epub")), "Copied"]
 
 
 def test_csv_formulas_are_harmless(books, tmp_path):
