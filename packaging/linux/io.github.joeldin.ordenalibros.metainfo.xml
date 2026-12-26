@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.joeldin.ordenalibros</id>
+  <name>OrdenaLibros</name>
+  <summary>Sort your ebooks by author and series</summary>
+  <summary xml:lang="es">Ordena tus libros por autor y saga</summary>
+  <summary xml:lang="gl">Ordena os teus libros por autor e saga</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-or-later</project_license>
+  <developer id="io.github.joeldin">
+    <name>JoelDin</name>
+  </developer>
+  <description>
+    <p>OrdenaLibros reads a messy folder of ebooks, works out the title, author, series and genre of each one, and makes a
+      sorted copy together with a spreadsheet of the whole library.</p>
+    <p>Your original files are only read: they are never moved, renamed or changed.</p>
+  </description>
+  <launchable type="desktop-id">io.github.joeldin.ordenalibros.desktop</launchable>
+  <url type="homepage">https://github.com/JoelDin/ordenalibros</url>
+  <url type="bugtracker">https://github.com/JoelDin/ordenalibros/issues</url>
+  <categories>
+    <category>Office</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0" date="2026-12-26"/>
+  </releases>
+</component>

@@ -5,17 +5,73 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ordenalibros"
 dynamic = ["version"]
-description = "Copia tu biblioteca de libros ordenada por autor y saga y crea un Excel con todos."
+description = "Turn a messy ebook folder into a tidy library sorted by author and series, with a spreadsheet of everything."
 readme = "README.md"
 authors = [{name = "JoelDin"}]
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
-dependencies = ["openpyxl>=3.1", "pymupdf>=1.24"]
+keywords = ["ebooks", "epub", "pdf", "mobi", "library", "organizer", "metadata"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: X11 Applications :: Qt",
+    "Environment :: MacOS X",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "Natural Language :: English",
+    "Natural Language :: Galician",
+    "Natural Language :: Spanish",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "PySide6-Essentials>=6.7,<7",
+    # PyMuPDF 2 needs onnxruntime, numpy and a layout model (hundreds of MB we never use) and has no Intel Mac wheels.
+    "pymupdf>=1.24.3,<2",
+    "openpyxl>=3.1,<4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.urls]
+Homepage = "https://github.com/JoelDin/ordenalibros"
+Issues = "https://github.com/JoelDin/ordenalibros/issues"
+Changelog = "https://github.com/JoelDin/ordenalibros/blob/main/CHANGELOG.md"
+
+[project.scripts]
+ordenalibros-cli = "ordenalibros.cli:main"
 
 [project.gui-scripts]
 ordenalibros = "ordenalibros.__main__:main"
 
-[tool.setuptools]
-packages = ["ordenalibros"]
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ordenalibros = ["locales/*.json", "assets/**/*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "ordenalibros.__version__"}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src"]
+extend-include = ["*.pyw", "*.spec"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ordenalibros"]
+
+[tool.ruff.lint.per-file-ignores]
+# PyInstaller injects these names when it runs a spec file.
+"*.spec" = ["F821"]

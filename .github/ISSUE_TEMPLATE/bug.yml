@@ -1,0 +1,35 @@
+name: Something does not work
+description: The app fails, freezes or does something unexpected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw. Screenshots help; hide private folder names.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OrdenaLibros version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Windows, macOS (Apple silicon), macOS (Intel), Linux]
+    validations:
+      required: true
+  - type: dropdown
+    id: download
+    attributes:
+      label: How did you install it?
+      options: [Windows installer, Windows portable .zip, macOS .dmg, Linux AppImage, Linux .tar.gz, From source]
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message
+      render: text

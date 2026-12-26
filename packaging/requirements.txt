@@ -1,0 +1,7 @@
+# Exact versions the published downloads are built with, so a release can be rebuilt.
+PySide6-Essentials==6.12.1
+pymupdf==1.28.2
+openpyxl==3.1.5
+certifi==2026.11.20
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
