@@ -120,7 +120,7 @@ books/                                      sorted/
 | What is read | Formats |
 |---|---|
 | Details inside the file, and its name | EPUB, MOBI, AZW, AZW3, FB2, PDF |
-| Mostly the file and folder name | CBZ, CBR, DJVU, DOC, DOCX, ODT, RTF, TXT, LIT and others |
+| Mostly the file and folder name | CBZ, CBR, DJVU, DOC, DOCX, ODT, RTF, TXT, LIT, audiobooks and others |
 
 ## Command line
 

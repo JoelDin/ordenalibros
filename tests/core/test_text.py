@@ -224,3 +224,20 @@ def test_file_names():
     assert parse_file_name("1984 - George Orwell").pieces == ["1984", "George Orwell"]
     assert parse_file_name("El faro (2019)").year == "2019"
     assert parse_file_name("el Diccionario breve_B005064LTK").pieces == ["el Diccionario breve"]
+
+
+@pytest.mark.parametrize(
+    "written, expected",
+    [
+        ("TJ Olmo", "T. J. Olmo"),
+        ("Tj Olmo", "T. J. Olmo"),
+        ("JRR Olmo", "J. R. R. Olmo"),
+        ("Raquel RP", "Raquel R. P."),
+        ("Al Gore", "Al Gore"),
+        ("Ed Yong", "Ed Yong"),
+        ("Dr Seuss", "Dr Seuss"),
+        ("Louis XI", "Louis XI"),
+    ],
+)
+def test_initials_written_together(written, expected):
+    assert author_name(written) == expected

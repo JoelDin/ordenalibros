@@ -408,3 +408,58 @@ def test_hostile_metadata_does_not_hang(tmp_path, piece):
         subjects=[long[:5000]],
     )
     assert time.monotonic() - start < 2
+
+
+# ------------------------------------------------------------------ what a whole library tells
+LIBRARY = [(f"{i:02d}. {t} - Marta Vidal.epub", {"authors": ["Marta Vidal"]}) for i, t in enumerate(("Faro", "Torre"))]
+LIBRARY += [(f"{t} - Nora Ferreiro.epub", {"authors": ["Nora Ferreiro"]}) for t in ("Niebla", "Sal")]
+
+
+def test_who_shared_the_books_is_not_their_author(tmp_path):
+    """Files signed inside by whoever translated or shared them, but named after an author other files confirm."""
+    shared = [
+        ("Marea - Marta Vidal.epub", {"authors": ["Tomasa Compartidora"], "title": "Marea"}),
+        ("Viento - Nora Ferreiro.epub", {"authors": ["Tomasa Compartidora"], "title": "Viento"}),
+        ("Brisa.epub", {"authors": ["Tomasa Compartidora"], "title": "Brisa"}),
+    ]
+    books = many(tmp_path, *LIBRARY, *shared)
+    assert books["Marea - Marta Vidal.epub"].author == "Marta Vidal"
+    assert books["Viento - Nora Ferreiro.epub"].author == "Nora Ferreiro"
+    assert books["Brisa.epub"].author != "Tomasa Compartidora"
+
+
+def test_two_names_without_other_evidence_need_review(tmp_path):
+    book = one(tmp_path, "Marea - Daniel Otero.epub", authors=["Laura Campos"], title="Marea", text="Capítulo uno")
+    assert book.needs_review
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Marea💋Marta Vidal.epub",
+        "Marea(TM)Marta_Vidal.epub",
+        "#2 Marta Vidal - Marea.epub",
+        "Marta Vidal ~ Marea.epub",
+        "Marea_Marta_Vidal_&_Someone.epub",
+        "Marta Vidal 2.Marea.epub",
+        "Marea - Marta Vidal 2.epub",
+    ],
+)
+def test_known_author_in_untidy_names(tmp_path, name):
+    more = [(f"{t} - Marta Vidal.epub", {"authors": ["Marta Vidal"]}) for t in ("Uno", "Dos", "Tres", "Cuatro")]
+    assert many(tmp_path, *LIBRARY, *more, (name, {}))[name].author == "Marta Vidal"
+
+
+def test_a_character_is_not_an_author_however_often(tmp_path):
+    files = [(f"Tristan Lobo - {t}.epub", {"authors": ["Marta Vidal"]}) for t in ("Uno", "Dos", "Tres", "Cuatro")]
+    books = many(tmp_path, *LIBRARY, *files)
+    assert {books[n].author for n, _ in files} == {"Marta Vidal"}
+
+
+def test_audiobooks_are_books_but_songs_are_not(tmp_path):
+    for name, size in (("Marea - Marta Vidal.m4b", 10), ("Torre - Marta Vidal.mp3", 21_000_000), ("song.mp3", 10)):
+        with open(tmp_path / name, "wb") as f:
+            f.truncate(size)
+    result = analyze(tmp_path)
+    assert sorted(b.formats[0] for b in result.books) == ["M4B", "MP3"] and result.ignored == 1
+    assert {b.author for b in result.books} == {"Marta Vidal"}

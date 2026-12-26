@@ -33,6 +33,8 @@ EXTENSIONS = {
     ".txt",
     ".lit",
 }
+AUDIO = {".m4b", ".m4a", ".mp3", ".opus", ".ogg", ".flac"}
+AUDIO_SIZE = 20_000_000  # a whole audiobook; shorter ones are songs, voice notes or loose chapters
 
 
 @dataclass
@@ -82,7 +84,7 @@ def find_books(
                                 found.skipped.append(Path(path))
                             else:
                                 folders.append(path)
-                        elif os.path.splitext(e.name)[1].lower().strip() in EXTENSIONS and _is_file(e):
+                        elif _is_book(e):
                             found.books.append((Path(path), e.stat().st_size))
                         else:
                             found.ignored += 1
@@ -101,5 +103,9 @@ def _is_junction(entry: os.DirEntry) -> bool:
     return tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
 
 
-def _is_file(entry: os.DirEntry) -> bool:
-    return stat.S_ISREG(entry.stat().st_mode)
+def _is_book(entry: os.DirEntry) -> bool:
+    suffix = os.path.splitext(entry.name)[1].lower().strip()
+    if suffix not in EXTENSIONS and suffix not in AUDIO:
+        return False
+    info = entry.stat()
+    return stat.S_ISREG(info.st_mode) and (suffix in EXTENSIONS or suffix == ".m4b" or info.st_size >= AUDIO_SIZE)
