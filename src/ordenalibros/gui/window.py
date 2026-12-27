@@ -25,8 +25,9 @@ from ordenalibros.i18n import set_language, tr
 
 from . import icons, settings
 from .covers import CoverStore
-from .detail import Field, open_path
+from .detail import Field, human_size, open_path
 from .dialogs import SHORTCUTS, AboutDialog, Emblem, ListDialog, SettingsDialog, ShortcutsDialog, app_pixmap
+from .keeper import Keeper, wanted
 from .library import LibraryPage
 from .organise import OrganisePage
 from .session import Session, earlier_copy, num
@@ -75,6 +76,10 @@ class MainWindow(QMainWindow):
         self.pool = TaskPool()
         self.store = CoverStore(self)
         self.session = Session(self.pool, self)
+        self.keeper = Keeper(self.pool, self.store, self)
+        self.keeper.busy = lambda: self.organise.task is not None or self.library._duplicates_task is not None
+        self.keeper.finished.connect(self._library_kept)
+        self.session.unavailable.connect(self._needs_disk)
         self.session.undo.indexChanged.connect(self._undo_changed)
         self.session.save_failed.connect(lambda text: self.toast.say(text, ms=12000))
         self.session.changed.connect(lambda _: self._stats_are_old())
@@ -100,7 +105,7 @@ class MainWindow(QMainWindow):
         self.welcome.open_folder.connect(lambda p: self.open_folder(Path(p)))
         self.scanning = ScanPage()
         self.scanning.cancel.connect(self.cancel_scan)
-        self.library = LibraryPage(self.session, self.store)
+        self.library = LibraryPage(self.session, self.store, self.keeper)
         self.library.message.connect(self._library_says)
         self.library.another_folder.connect(self.choose_folder)
         self.statistics = QWidget()  # replaced by the real page the first time it is shown
@@ -273,23 +278,26 @@ class MainWindow(QMainWindow):
     def open_folder(self, root: Path) -> None:
         if self.busy():
             return
+        here = core.offline.available(root)
+        if not here and core.offline.saved(root):
+            self._open(root, lambda _: core.offline.load(root))
+            return
         if not root.is_dir():
             self.toast.say(tr("“{name}” is not available. If it is on another disk, connect it and try again.",
                               name=root.name or str(root)), ms=9000)
             return
         root = root.resolve()
+        left_out, keep = earlier_copy(root), wanted(root)
+        self._open(root, lambda task: core.analyze(root, left_out, lambda *a: task.report(a), task.cancelled, keep))
+
+    def _open(self, root: Path, work) -> None:
         self.library.panel.editor.detach()
         self.library.cancel_duplicates()
         if not self._saved_or_given_up():  # what was just typed must be there when the folder is read again
             return
+        self.keeper.close()
         self.scanning.start(root)
         self.show_page(self.scanning)
-
-        left_out = earlier_copy(root)
-
-        def work(task):
-            return core.analyze(root, left_out, lambda *a: task.report(a), task.cancelled)
-
         self.scan_task = self.pool.start(work, self._scanned, self._scan_failed, self._scan_stopped,
                                          self.scanning.progress)
 
@@ -312,11 +320,16 @@ class MainWindow(QMainWindow):
         if self.scan_task:
             self.scan_task.cancel()
 
-    def _scanned(self, result: ScanResult) -> None:
+    def _scanned(self, result: ScanResult | None) -> None:
         self.scan_task = None
         if self._closing:
             return
+        if result is None:
+            self._scan_stopped()
+            self.toast.say(tr("The saved library cannot be used. Connect the disk to read it again."), ms=12000)
+            return
         self.store.clear()
+        self.keeper.open(result)
         self.session.open(result)
         self._old_stats = True
         settings.add_recent(self.session.root)
@@ -356,7 +369,18 @@ class MainWindow(QMainWindow):
     def _scan_stopped(self) -> None:
         self.scan_task = None
         if not self._closing:
+            if self.session.result:
+                self.keeper.open(self.session.result)  # the one that was open is still there
             self.show_page(self.library if self.session.root else self.welcome)
+
+    def _needs_disk(self) -> None:
+        self.keeper.look()
+        self.toast.say(tr("“{name}” is not available. If it is on another disk, connect it and try again.",
+                          name=self.session.root.name), ms=9000)
+
+    def _library_kept(self) -> None:
+        self.toast.say(tr("You can now see this library without its disk. It takes up {size} on this computer.",
+                          size=human_size(core.offline.space_used())), ms=12000)
 
     def dragEnterEvent(self, e):
         if not self.busy() and self._dropped(e.mimeData()):
@@ -458,7 +482,7 @@ class MainWindow(QMainWindow):
         self.redo_button.with_shortcut(SHORTCUTS["redo"])
 
     def organise_copy(self) -> None:
-        if self.session.books and not self.busy():
+        if self.session.books and not self.busy() and self.session.ready():
             self.library.panel.editor.commit_pending()
             self.show_page(self.organise)
 
@@ -529,9 +553,11 @@ class MainWindow(QMainWindow):
         self._popup(menu, self.more_button)
 
     def show_settings(self) -> None:
-        d = SettingsDialog(self, self.busy() or self.export_task is not None, self.session.root is not None)
+        d = SettingsDialog(self, self.busy() or self.export_task is not None, self.session.root is not None,
+                           self.keeper.connected)
         d.language_chosen.connect(lambda code: (d.accept(), self.change_language(code)))
         d.forget.connect(lambda: self._forget(d))
+        d.keep.connect(self.keep_library)
         d.exec()
         d.deleteLater()
 
@@ -550,6 +576,18 @@ class MainWindow(QMainWindow):
             self.toast.say(tr("The corrections could not be deleted: {reason}", reason=str(error)))
             return
         self.rescan()
+
+    def keep_library(self, on: bool) -> None:
+        """Turning it off deletes what was saved. It is saved again when a folder is read."""
+        settings.put("keep_library", on)
+        if on:
+            self.toast.say(tr("Each library will be saved the next time its folder is read."))
+        else:
+            if self.session.result:
+                self.session.result.kept = False
+            self.keeper.close(wait=True)
+            self.keeper.changed.emit()
+            core.offline.forget_all()
 
     def show_shortcuts(self) -> None:
         ShortcutsDialog(self).exec()
@@ -609,6 +647,7 @@ class MainWindow(QMainWindow):
         self._closing = True
         self.library.panel.editor.detach()
         self.organise.planning.detach()
+        self.keeper.close()
         settings.put_raw("geometry", self.saveGeometry())
         self.hide()
         self.clean_exit = self.pool.shutdown() and self.store.shutdown()

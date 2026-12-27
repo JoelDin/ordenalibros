@@ -10,7 +10,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 
 from ordenalibros import core
-from ordenalibros.core import Book
+from ordenalibros.core import Book, offline
 from ordenalibros.i18n import tr
 
 from .icons import density
@@ -154,6 +154,7 @@ class CoverStore(QThread):
         self._wake = threading.Condition()
         self._stop = False
         self._loaded.connect(self._store)
+        self.thumbnails: offline.Thumbnails | None = None  # what is painted when the disk is not connected
 
     # --- interface thread
 
@@ -229,6 +230,12 @@ class CoverStore(QThread):
 
     # --- worker thread
 
+    def _read(self, book: Book) -> bytes | None:
+        thumbnails = self.thumbnails
+        if thumbnails and book.files and not book.files[0].exists():
+            return thumbnails.get(book)
+        return core.cover(book)
+
     def run(self) -> None:
         while True:
             with self._wake:
@@ -240,7 +247,7 @@ class CoverStore(QThread):
                 self._busy.add(key)
             image = None
             try:
-                data = core.cover(book)
+                data = self._read(book)
                 if data:
                     full = QImage.fromData(data)
                     image = None if full.isNull() else bind(full, key[1])

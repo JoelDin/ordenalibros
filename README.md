@@ -120,6 +120,7 @@ books/                                      sorted/
 | **Review** | Go through the doubtful books from the keyboard: `F8` for the next one, `F7` to confirm its author. |
 | **Corrections** | Edit one book or many at once, with undo and redo. Corrections are saved and come back the next time you scan. |
 | **Online lookup** | Asks [Open Library](https://openlibrary.org) about a book when you want it, and lets you accept each field. |
+| **Without the disk** | A library on an external disk can be seen, searched and corrected while the disk is unplugged. It keeps the list and small covers, about 3 KB per book, never the books. |
 | **Folder patterns** | Seven presets, or your own: `{author}/{series}/{number2} - {title}`. |
 | **Duplicates** | Finds byte-identical files and can copy them only once. |
 | **Copying** | Pause, cancel and pick up where you left off. File names are safe for Windows and USB drives. |

@@ -50,6 +50,7 @@ def test_double_click_opens_the_book_that_was_clicked(window, tmp_path, monkeypa
     window.resize(1280, 800)
     many(window, tmp_path)
     lib, view = window.library, window.library.shelves.viewport()
+    lib.model.rows[5].files[0].touch()  # only files that are there can be opened
     before = cell(window, 5)
     QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=before.center())
     assert lib.panel.isHidden() and cell(window, 5) == before  # nothing moves until it cannot be a double click

@@ -218,7 +218,7 @@ def _write_json(file: str, books: list[Book], root: Path, items, destination) ->
 
 
 def _write_html(file: str, books: list[Book], root: Path, items, destination) -> None:
-    write_html(file, books, clean(root.name) or "OrdenaLibros", current_language())
+    write_html(file, books, clean(root.name) or "OrdenaLibros", current_language(), root)
 
 
 _WRITERS = {"xlsx": _write_xlsx, "csv": _write_csv, "json": _write_json, "html": _write_html}

@@ -9,11 +9,13 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QDialog, QGridLayout, QHBoxLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
 from ordenalibros import __version__
+from ordenalibros.core import offline
 from ordenalibros.i18n import LANGUAGES, tr
 
 from . import settings
+from .detail import human_size
 from .theme import S1, S2, S3, S4, S5, S6, color, font, theme
-from .widgets import Button, Check, Combo, Segmented, label
+from .widgets import Button, Check, Combo, Segmented, ask, label
 
 HOME = "https://github.com/JoelDin/ordenalibros"
 
@@ -69,8 +71,9 @@ class _Dialog(QDialog):
 class SettingsDialog(_Dialog):
     language_chosen = Signal(str)
     forget = Signal()
+    keep = Signal(bool)
 
-    def __init__(self, parent, busy: bool, has_library: bool):
+    def __init__(self, parent, busy: bool, has_library: bool, connected: bool = True):
         super().__init__(parent, tr("Settings"), 480)
         grid = QGridLayout()
         grid.setHorizontalSpacing(S6)
@@ -112,7 +115,30 @@ class SettingsDialog(_Dialog):
         drop.setEnabled(has_library and not busy)
         drop.clicked.connect(self.forget)
         self.col.addWidget(drop)
+        self.col.addSpacing(S4)
+        self.col.addWidget(label(tr("Without the disk"), "h3"))
+        self.col.addWidget(label(tr("Libraries on external disks can be seen when the disk is not connected. Only the "
+                                    "list and small covers are kept, never the books."), "muted", wrap=True))
+        used = offline.space_used()
+        text = tr("Keep a copy of the list and the covers")
+        kept = Check(f"{text} ({human_size(used)})" if used else text)
+        kept.setChecked(settings.get("keep_library"))
+        kept.setEnabled(not busy and connected)  # it is all there is while the disk is away
+        kept.clicked.connect(self._keep)
+        self.kept = kept
+        self.col.addWidget(kept)
         self.close_button()
+
+    def _keep(self, on: bool) -> None:
+        """Nothing is deleted without asking: making it again needs the disk and some time."""
+        if not on and offline.space_used() and not ask(
+                self, tr("Delete the saved libraries?"),
+                tr("You will need the disks to see your libraries, and reading them again takes a while. Your books "
+                   "and your corrections are not touched."), tr("Delete them"), danger=True):
+            self.kept.setChecked(True)
+            return
+        self.keep.emit(on)
+        self.kept.setText(tr("Keep a copy of the list and the covers"))
 
     @staticmethod
     def _theme(mode: str) -> None:

@@ -150,6 +150,7 @@ class Session(QObject):
     changed = Signal(object)  # list of books that changed
     save_failed = Signal(str)
     duplicates_changed = Signal()
+    unavailable = Signal()  # something needs the disk and it is not connected
 
     SAVE_DELAY = 700
 
@@ -176,6 +177,13 @@ class Session(QObject):
         self.destination = settings.destination(self.root)
         self._duplicate_uids.clear()
         self._search.clear()
+
+    def ready(self, path: Path | None = None) -> bool:
+        """Whether a file, or the whole library, can be read now. If not, the user is told."""
+        there = path.exists() if path else core.offline.available(self.root)
+        if not there:
+            self.unavailable.emit()
+        return there
 
     def suggested_destination(self) -> Path:
         return self.root / ("sorted" if current_language() == "en" else "ordenados")

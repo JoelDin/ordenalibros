@@ -7,6 +7,7 @@ from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+from ordenalibros.core import offline
 from ordenalibros.i18n import tr
 
 from . import icons, settings
@@ -74,6 +75,7 @@ class _Recent(QPushButton):
     def __init__(self, path: str):
         super().__init__()
         self.path = path
+        self.saved = offline.saved(Path(path)) and not offline.available(Path(path))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -91,7 +93,8 @@ class _Recent(QPushButton):
             p.setPen(QPen(color("accent"), 2))
             p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 8, 8)
         icons.draw(p, "folder", QRectF(4, 8, 18, 18), color("accent"))
-        name, where = Path(self.path).name or self.path, short_path(str(Path(self.path).parent))
+        name = Path(self.path).name or self.path
+        where = tr("Saved · Disk not connected") if self.saved else short_path(str(Path(self.path).parent))
         p.setFont(font(13, 600))
         p.setPen(color("accent" if lively else "ink"))
         half = r.width() * 0.5
@@ -157,7 +160,9 @@ class WelcomePage(QWidget):
 
     def refresh(self) -> None:
         while self.recent.count():
-            self.recent.takeAt(0).widget().deleteLater()
+            old = self.recent.takeAt(0).widget()
+            old.hide()  # it is not deleted until later
+            old.deleteLater()
         folders = settings.recent()[: 2 if 0 < self.height() < 640 else 4]
         self.recent_title.setVisible(bool(folders))
         for path in folders:
