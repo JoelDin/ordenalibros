@@ -169,17 +169,18 @@ def test_turning_it_off_deletes_what_was_saved(window, disk):
     settings.put("keep_library", True)
 
 
-def test_nothing_is_saved_of_a_library_on_this_computer(window, library, monkeypatch):
+def test_only_the_list_is_saved_of_a_library_on_this_computer(window, library, monkeypatch):
     monkeypatch.setattr(offline, "on_another_disk", lambda root: False)
     read(window, library)
-    assert offline.space_used() == 0 and not window.library.disk_bar.isVisible()
+    assert offline.saved(library) and not offline._path(library, ".covers").exists()
+    assert not window.library.disk_bar.isVisible()
 
 
 def test_the_welcome_page_tells_which_folders_are_saved(window, disk):
     read(window, disk)
     unplug(window, disk)
     window.show_page(window.welcome)
-    assert window.welcome.recent.itemAt(0).widget().saved
+    assert window.welcome.library.saved
 
 
 def test_the_language_can_change_without_the_disk(window, disk):

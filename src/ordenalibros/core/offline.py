@@ -69,6 +69,7 @@ def save(root: Path, books: list[Book], ignored: int = 0) -> None:
     data["files"] = [[f.relative_to(root).as_posix() for f in b.files] for b in books]
     data["sizes"] = [[b.sizes.get(f, 0) for f in b.files] for b in books]
     data["size"] = [b.size for b in books]
+    data["times"] = [[b.times.get(f) for f in b.files] for b in books]
     text = json.dumps({"version": VERSION, "ignored": ignored, "books": data}, ensure_ascii=False,
                       separators=(",", ":"))  # fmt: skip
     # surrogatepass: names in an odd encoding must come back exactly as they were
@@ -79,7 +80,7 @@ def saved(root: Path) -> bool:
     return _path(root, ".library").is_file()
 
 
-def load(root: Path) -> ScanResult | None:
+def load(root: Path, corrected: bool = True) -> ScanResult | None:
     """The library as it was the last time, with the corrections applied. None if there is nothing usable."""
     root = Path(root)
     try:
@@ -94,8 +95,13 @@ def load(root: Path) -> ScanResult | None:
             for f in _CONFIDENCES:
                 setattr(b, f, Confidence(fields[f][i]))
             b.sizes = dict(zip(files, fields["sizes"][i], strict=True))
+            if "times" in fields:  # not in those saved by 1.2.0
+                times = zip(files, fields["times"][i], strict=True)
+                b.times = {f: t for f, t in times if t is not None}
             books.append(b)
-        return ScanResult(root, books, data["ignored"], restored=reapply(root, books), kept=True, from_memory=True)
+        restored = reapply(root, books) if corrected else 0
+        there = available(root)
+        return ScanResult(root, books, data["ignored"], restored=restored, kept=True, from_memory=True, connected=there)
     except FileNotFoundError:
         return None
     except (OSError, EOFError, lzma.LZMAError, ValueError, KeyError, IndexError, TypeError):
@@ -210,6 +216,14 @@ class Thumbnails:
 
         self._safely(work)
 
+    def forget(self, books: list[Book]) -> None:
+        """Their files have changed, so their covers may have too."""
+        self._safely(lambda db: db.executemany("DELETE FROM covers WHERE book = ?", [(self._key(b),) for b in books]))
+
+    def some(self, n: int) -> list[bytes]:
+        """A few covers, to recognise the library by."""
+        return self._safely(lambda db: [d for (d,) in db.execute("SELECT data FROM images LIMIT ?", (n,))], [])
+
     def close(self) -> None:
         """Write what is pending. It opens again on its own if it is needed."""
         with self._lock:
@@ -220,6 +234,17 @@ class Thumbnails:
                 except sqlite3.Error:
                     log.warning("The last thumbnails were not saved", exc_info=True)
                 db.close()
+
+
+def some_covers(root: Path, n: int) -> list[bytes]:
+    """A few covers of a saved library, to recognise it by."""
+    thumbnails = Thumbnails(root)
+    if not thumbnails.path.is_file():
+        return []
+    try:
+        return thumbnails.some(n)
+    finally:
+        thumbnails.close()
 
 
 class Disconnected(Exception):

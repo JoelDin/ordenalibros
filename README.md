@@ -43,6 +43,16 @@ irm https://raw.githubusercontent.com/JoelDin/ordenalibros/main/install.ps1 | ie
 curl -fsSL https://raw.githubusercontent.com/JoelDin/ordenalibros/main/install.sh | sh
 ```
 
+**With [pipx](https://pipx.pypa.io/stable/installation/)**, on any system with Python 3.10 or newer:
+
+```bash
+pipx install https://github.com/JoelDin/ordenalibros/archive/refs/heads/main.zip
+ordenalibros
+```
+
+This way there is no icon in the menu of the system: open it with `ordenalibros`. Update it with
+`pipx reinstall ordenalibros`.
+
 You can read [`install.ps1`](install.ps1) and [`install.sh`](install.sh) first: they are short and change no security
 setting.
 
@@ -64,18 +74,6 @@ The app is not signed with a paid certificate, so files downloaded with a browse
   Ubuntu 24.04, Fedora 40, Debian 13 or newer.
 
 You can compare your download with [`SHA256SUMS`](https://github.com/JoelDin/ordenalibros/releases/latest/download/SHA256SUMS).
-
-</details>
-
-<details>
-<summary><b>Install with pipx instead</b></summary>
-
-With Python 3.10 or newer and [pipx](https://pipx.pypa.io/stable/installation/):
-
-```bash
-pipx install https://github.com/JoelDin/ordenalibros/archive/refs/heads/main.zip
-ordenalibros
-```
 
 </details>
 
@@ -120,6 +118,8 @@ books/                                      sorted/
 | **Review** | Go through the doubtful books from the keyboard: `F8` for the next one, `F7` to confirm its author. |
 | **Corrections** | Edit one book or many at once, with undo and redo. Corrections are saved and come back the next time you scan. |
 | **Online lookup** | Asks [Open Library](https://openlibrary.org) about a book when you want it, and lets you accept each field. |
+| **Favourite library** | The first page shows it large, with its covers. It opens at once, however many books it has. |
+| **Up to date** | Notices new, changed, moved and deleted books in the background, or with `F5`, and reads only those. |
 | **Without the disk** | A library on an external disk can be seen, searched and corrected while the disk is unplugged. It keeps the list and small covers, about 3 KB per book, never the books. |
 | **Folder patterns** | Seven presets, or your own: `{author}/{series}/{number2} - {title}`. |
 | **Duplicates** | Finds byte-identical files and can copy them only once. |

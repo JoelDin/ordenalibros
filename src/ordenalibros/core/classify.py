@@ -116,9 +116,14 @@ def classify(
     groups = _group(cards)
     books = [_book(g) for g in groups]
     _find_genres(books, groups)
-    books.sort(key=lambda b: (not b.author, plain(b.author), plain(b.series), float(b.number or 0), plain(b.title)))
+    books.sort(key=order)
     progress(total, total)
     return books
+
+
+def order(b: Book) -> tuple:
+    """How the books of a library are sorted at first."""
+    return not b.author, plain(b.author), plain(b.series), float(b.number or 0), plain(b.title)
 
 
 def _card(path: Path, size: int, d: dict) -> _Card:

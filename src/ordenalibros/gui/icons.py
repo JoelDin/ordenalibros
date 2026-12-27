@@ -21,6 +21,10 @@ _ICONS = {
     "table": '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
     "undo": '<path d="M8 5L4 9l4 4"/><path d="M4.5 9H14a5 5 0 0 1 0 10h-4"/>',
     "redo": '<path d="M16 5l4 4-4 4"/><path d="M19.5 9H10a5 5 0 0 0 0 10h4"/>',
+    "refresh": '<path d="M19.5 11a7.6 7.6 0 0 0-14-3.2M4.5 13a7.6 7.6 0 0 0 14 3.2"/>'
+               '<path d="M5.2 3.8v4.4h4.4M18.8 20.2v-4.4h-4.4"/>',
+    "star": '<path d="M12 4l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z"/>',
+    "star-full": '<path fill="currentColor" d="M12 4l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z"/>',
     "export": '<path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/>',
     "settings": '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     "folder": '<path d="M3.5 18V6.5A1.5 1.5 0 0 1 5 5h4.5l2 2.5H19A1.5 1.5 0 0 1 20.5 9v9a1.5 1.5 0 0 1-1.5 '
@@ -53,7 +57,8 @@ def _render(name: str, rgba: int, size: int, dpr: float) -> QPixmap:
     c = QColor.fromRgba(rgba)
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{c.name()}" '
-        f'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{_ICONS[name]}</svg>'
+        f'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'
+        f'{_ICONS[name].replace("currentColor", c.name())}</svg>'
     )
     pix = QPixmap(round(size * dpr), round(size * dpr))
     pix.fill(Qt.GlobalColor.transparent)

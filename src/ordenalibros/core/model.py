@@ -53,6 +53,8 @@ class Book:
     edited: set[str] = field(default_factory=set, repr=False)
     # Size of each file, to plan a copy without asking the disk again.
     sizes: dict[Path, int] = field(default_factory=dict, repr=False)
+    # When each file was last modified, to notice changes.
+    times: dict[Path, int] = field(default_factory=dict, repr=False)
     _uid: str = field(default_factory=_next_uid, init=False, repr=False)
 
     @property
@@ -79,6 +81,7 @@ class ScanResult:
     skipped: list[Path] = field(default_factory=list)  # folders not looked into: earlier copies and `exclude`
     kept: bool = False  # it can be seen later without its disk
     from_memory: bool = False  # this is that saved copy: the disk was not read
+    connected: bool = True  # whether its files can be opened now
 
 
 class CopyStatus(str, Enum):

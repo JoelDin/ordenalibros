@@ -183,6 +183,10 @@ class CoverStore(QThread):
         self._bare.clear()
         self._bytes = 0
 
+    def try_again(self, books: list[Book]) -> None:
+        """They have new files, so they may have a cover now."""
+        self._bare.difference_update(b.uid for b in books)
+
     def idle(self) -> bool:
         with self._wake:
             return not self._queue and not self._busy

@@ -105,6 +105,12 @@ class SettingsDialog(_Dialog):
         still.toggled.connect(lambda on: settings.put("reduce_motion", on))
         grid.addWidget(label(tr("Animations")), 2, 0)
         grid.addWidget(still, 2, 1)
+        fresh = Check(tr("Look for new books now and then"))
+        fresh.setChecked(settings.get("auto_update"))
+        fresh.toggled.connect(lambda on: settings.put("auto_update", on))
+        fresh.setToolTip(tr("Only looks at the folder of the open library, and reads what is new."))
+        grid.addWidget(label(tr("Library")), 3, 0)
+        grid.addWidget(fresh, 3, 1)
         self.col.addSpacing(S2)
         self.col.addLayout(grid)
         self.col.addSpacing(S4)
@@ -116,9 +122,10 @@ class SettingsDialog(_Dialog):
         drop.clicked.connect(self.forget)
         self.col.addWidget(drop)
         self.col.addSpacing(S4)
-        self.col.addWidget(label(tr("Without the disk"), "h3"))
-        self.col.addWidget(label(tr("Libraries on external disks can be seen when the disk is not connected. Only the "
-                                    "list and small covers are kept, never the books."), "muted", wrap=True))
+        self.col.addWidget(label(tr("Saved libraries"), "h3"))
+        self.col.addWidget(label(tr("They open at once, and those on external disks can be seen when the disk is not "
+                                    "connected. Only the list and small covers are kept, never the books."),
+                                 "muted", wrap=True))
         used = offline.space_used()
         text = tr("Keep a copy of the list and the covers")
         kept = Check(f"{text} ({human_size(used)})" if used else text)
@@ -147,7 +154,7 @@ class SettingsDialog(_Dialog):
 
 
 SHORTCUTS = {  # name: keys, also used by the window to create them
-    "open": "Ctrl+O", "rescan": "F5", "search": "Ctrl+F", "undo": "Ctrl+Z", "redo": "Ctrl+Shift+Z",
+    "open": "Ctrl+O", "update": "F5", "search": "Ctrl+F", "undo": "Ctrl+Z", "redo": "Ctrl+Shift+Z",
     "view": "Ctrl+T", "bigger": "Ctrl++", "smaller": "Ctrl+-", "sidebar": "F9", "panel": "Ctrl+I",
     "next": "F8", "confirm": "F7",
     "copy": "Ctrl+Return", "export": "Ctrl+E", "settings": "Ctrl+,", "help": "F1", "quit": "Ctrl+Q",
@@ -191,7 +198,7 @@ class ShortcutsDialog(_Dialog):
     def __init__(self, parent):
         super().__init__(parent, tr("Keyboard shortcuts"), 660)
         rows = [
-            (tr("Open a folder"), "open"), (tr("Read the folder again"), "rescan"), (tr("Search"), "search"),
+            (tr("Open a folder"), "open"), (tr("Update the library"), "update"), (tr("Search"), "search"),
             (tr("Undo"), "undo"), (tr("Redo"), "redo"), (tr("Edit the selected book"), "Return"),
             (tr("Next doubtful book"), "next"), (tr("Confirm author"), "confirm"),
             (tr("Include or leave out"), "Space"), (tr("Make a sorted copy"), "copy"), (tr("Export"), "export"),

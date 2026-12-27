@@ -3,17 +3,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QFontMetrics, QPainter, QPen
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QFontMetrics, QImage, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from ordenalibros.core import offline
 from ordenalibros.i18n import tr
 
 from . import icons, settings
+from .covers import bind, generate
 from .session import num
-from .theme import S1, S2, S3, S4, S5, S6, color, font
-from .widgets import Button, SpineShelf, label
+from .theme import S1, S2, S3, S4, S6, color, font, heading
+from .widgets import Button, SpineShelf, label, paint_shelf
 
 
 def short_path(path: str) -> str:
@@ -108,6 +109,138 @@ class _Recent(QPushButton):
         p.drawText(QRectF(x, 0, r.width() - x, r.height()), int(Qt.AlignmentFlag.AlignVCenter), cut)
 
 
+class _Star(Button):
+    """Marks the favourite library, the one shown first and large."""
+
+    def __init__(self, path: str, on: bool):
+        super().__init__(icon="star-full" if on else "star", kind="ghost",
+                         tip=tr("It is your favourite library") if on else tr("Make it my favourite library"))
+        self.path, self.on = path, on
+
+    def _content(self, p, ink):
+        super()._content(p, color("ribbon") if self.on else color("ink2"))
+
+
+class _Library(QPushButton):
+    """The favourite library, or the last one, large: some of its covers, how many books, and whether its disk is
+    connected."""
+
+    COVER = 132
+
+    def __init__(self, path: str, favourite: bool):
+        super().__init__()
+        self.path, self.favourite = path, favourite
+        folder = Path(path)
+        self.connected = offline.available(folder)
+        self.saved = offline.saved(folder) and not self.connected
+        self.facts = settings.summary(path)
+        self.covers: dict[float, list[QImage]] = {}
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.name = folder.name or path
+        self.setAccessibleName(f"{self.name}. {self.count()}. {self.state()[1]}")
+        self.setToolTip(path)
+        self.star = _Star(path, favourite)
+        self.star.setParent(self)
+        self.star.setFixedSize(self.star.sizeHint())
+
+    def count(self) -> str:
+        books, authors = self.facts.get("books"), self.facts.get("authors")
+        if not isinstance(books, int) or not isinstance(authors, int):
+            return short_path(self.path)
+        return (tr("1 book") if books == 1 else tr("{n} books", n=num(books))) + " · " + (
+            tr("1 author") if authors == 1 else tr("{n} authors", n=num(authors)))
+
+    def state(self) -> tuple[str, str]:
+        """Icon and text."""
+        if self.connected:
+            return "folder", short_path(self.path)
+        return "disk", tr("Saved · Disk not connected") if self.saved else tr("Disk not connected")
+
+    def sizeHint(self):
+        return QSize(500, 212)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.star.move(self.width() - self.star.width() - 10, 10)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.click()
+        else:
+            super().keyPressEvent(e)
+
+    def _pictures(self, dpr: float) -> list[QImage]:
+        """Real covers if they are saved, drawn ones if not."""
+        if dpr not in self.covers:
+            h = round(self.COVER * dpr)
+            real = [QImage.fromData(d) for d in offline.some_covers(Path(self.path), 4)]
+            found = [bind(i, h) for i in real if not i.isNull()]
+            for pair in self.facts.get("titles") or []:
+                if len(found) < 4 and isinstance(pair, list) and len(pair) == 2:
+                    found.append(generate(str(pair[0]), str(pair[1]), h))
+            self.covers[dpr] = found
+        return self.covers[dpr]
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        lively = self.underMouse() or self.hasFocus()
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        p.setPen(QPen(color("accent" if lively else "line"), 2 if lively else 1))
+        p.setBrush(color("surface"))
+        p.drawRoundedRect(r, 14, 14)
+        vcenter = int(Qt.AlignmentFlag.AlignVCenter)
+        # the covers, standing on a shelf at the right
+        dpr, pictures = icons.density(p), self._pictures(icons.density(p))
+        floor, x = r.bottom() - 30, r.right() - 28
+        shown = []
+        room = r.width() * 0.5
+        for image in pictures:
+            w, h = image.width() / dpr, image.height() / dpr
+            if room < w:
+                break
+            room -= w + 8
+            x -= w
+            shown.append((QRectF(x, floor - h, w, h), image))
+            x -= 8
+        left = r.left() + 26
+        width = (shown[-1][0].left() if shown else r.right()) - left - 20
+        if shown:
+            shelf = shown[-1][0].left() - 12
+            paint_shelf(p, shelf, floor, r.right() - 16 - shelf)
+            for box, image in shown:
+                p.drawImage(box, image)
+        # the words
+        p.setFont(font(12.5, 600))
+        p.setPen(color("ink2"))
+        p.drawText(QRectF(left, 20, width, 24), vcenter,
+                   tr("Favourite library") if self.favourite else tr("Last library"))
+
+        def line(text, y, height, f, role, at=left, wide=width):
+            p.setFont(f)
+            p.setPen(color(role))
+            p.drawText(QRectF(at, y, wide, height), vcenter,
+                       p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(wide)))
+
+        line(self.name, 50, 38, heading(30), "ink")
+        line(self.count(), 90, 22, font(14), "ink")
+        icon, text = self.state()
+        icons.draw(p, icon, QRectF(left, 117, 16, 16), color("ink2"))
+        line(text, 114, 22, font(13), "ink2", left + 24, width - 24)
+        f = font(13, 600)
+        w = QFontMetrics(f).horizontalAdvance(tr("Open")) + 62
+        button = QRectF(left, r.bottom() - 58, w, 38)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(color("accent_hover" if lively else "accent"))
+        p.drawRoundedRect(button, 8, 8)
+        icons.draw(p, "books", QRectF(button.left() + 16, button.top() + 10, 18, 18), color("on_accent"))
+        p.setFont(f)
+        p.setPen(color("on_accent"))
+        p.drawText(button.adjusted(42, 0, 0, 0), vcenter, tr("Open"))
+
+
 def _column(page: QWidget, width: int) -> QVBoxLayout:
     """A centred column of limited width."""
     row = QHBoxLayout(page)
@@ -134,41 +267,75 @@ class WelcomePage(QWidget):
         self.shelf = SpineShelf(116, 1.0)
         col.addWidget(self.shelf)
         col.addSpacing(S4)
-        col.addWidget(label(tr("Put your ebooks in order"), "hero", wrap=True))
+        self.title = label("", "hero", wrap=True)
+        col.addWidget(self.title)
         col.addSpacing(S2)
-        col.addWidget(label(tr("Choose a folder, check who wrote what, and get a tidy copy sorted by author and "
-                               "series, with a list of everything you own."), "lead", wrap=True))
-        col.addSpacing(S5)
+        self.lead = label(tr("Choose a folder, check who wrote what, and get a tidy copy sorted by author and "
+                             "series, with a list of everything you own."), "lead", wrap=True)
+        col.addWidget(self.lead)
+        self.library: _Library | None = None  # the large one
+        self.large = QVBoxLayout()
+        self.large.setContentsMargins(0, S1, 0, 0)
+        col.addLayout(self.large)
+        self.recent_title = label(tr("Other libraries"), "h3")
+        col.addSpacing(S4)
+        col.addWidget(self.recent_title)
+        self.recent = QVBoxLayout()
+        self.recent.setSpacing(0)
+        col.addLayout(self.recent)
+        col.addSpacing(S4)
         self.drop = _Drop()
         self.drop.clicked.connect(self.choose)
         col.addWidget(self.drop)
         col.addSpacing(S3)
-        promise = QHBoxLayout()
-        promise.setSpacing(S2)
         self.promise = _Promise(tr("Your original files are never moved, renamed or changed."))
-        promise.addWidget(self.promise)
-        col.addLayout(promise)
-        self.recent_title = label(tr("Recent folders"), "h3")
-        col.addSpacing(S4)
-        col.addWidget(self.recent_title)
-        col.addSpacing(S1)
-        self.recent = QVBoxLayout()
-        self.recent.setSpacing(0)
-        col.addLayout(self.recent)
+        col.addWidget(self.promise)
         col.addStretch(4)
         self.refresh()
 
     def refresh(self) -> None:
-        while self.recent.count():
-            old = self.recent.takeAt(0).widget()
-            old.hide()  # it is not deleted until later
-            old.deleteLater()
-        folders = settings.recent()[: 2 if 0 < self.height() < 640 else 4]
-        self.recent_title.setVisible(bool(folders))
-        for path in folders:
-            b = _Recent(path)
-            b.clicked.connect(lambda _=False, p=path: self.open_folder.emit(p))
-            self.recent.addWidget(b)
+        for column in (self.recent, self.large):
+            while column.count():
+                old = column.takeAt(0).widget()
+                old.hide()  # it is not deleted until later
+                old.deleteLater()
+        favourite, folders = settings.favourite(), settings.recent()
+        first = favourite or (folders[0] if folders else "")
+        others = [p for p in folders if p != first][: 1 if 0 < self.height() < 640 else 4]
+        self.title.setText(tr("Your library") if first else tr("Put your ebooks in order"))
+        self.lead.setVisible(not first)
+        self.promise.setVisible(not first)
+        self.recent_title.setVisible(bool(others))
+        self.library = None
+        if first:
+            self.library = _Library(first, first == favourite)
+            self.library.clicked.connect(lambda _=False, p=first: self.open_folder.emit(p))
+            self.library.star.clicked.connect(lambda _=False, s=self.library.star: self._choose_favourite(s))
+            self.large.addWidget(self.library)
+        for path in others:
+            line = QWidget()
+            row = QHBoxLayout(line)
+            row.setContentsMargins(0, 0, 0, 0)
+            line.open, line.star = _Recent(path), _Star(path, False)
+            line.open.clicked.connect(lambda _=False, p=path: self.open_folder.emit(p))
+            line.star.clicked.connect(lambda _=False, s=line.star: self._choose_favourite(s))
+            row.addWidget(line.open, 1)
+            row.addWidget(line.star)
+            self.recent.addWidget(line)
+        self._fit()
+
+    def _choose_favourite(self, star: _Star) -> None:
+        settings.put_favourite("" if star.on else star.path)
+        # Not while the button that is about to go is still being clicked.
+        QTimer.singleShot(0, self, self.refresh)
+
+    def _fit(self) -> None:
+        self.shelf.setVisible(self.height() > 610 and self.library is None)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if self.library:
+            self.library.setFocus()  # Enter opens it
 
     def set_hot(self, on: bool) -> None:
         self.drop.hot = on
@@ -176,7 +343,7 @@ class WelcomePage(QWidget):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        self.shelf.setVisible(self.height() > 610)
+        self._fit()
         if (e.oldSize().height() < 640) != (self.height() < 640):
             self.refresh()
 

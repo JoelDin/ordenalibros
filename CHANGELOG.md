@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.0 - 2026-12-27
+
+Your favourite library first, and always up to date.
+
+- The first page shows your favourite library large, with its covers and how many books it has. Choose it with the star.
+  Click the emblem of the app to go back there.
+- A library that was read before opens at once. The app then looks at its folder in the background, reads only the books
+  that are new or have changed, and takes out the ones that are gone. It looks again every 15 minutes and when the disk
+  is connected. This can be turned off in *Settings*.
+- The new *Update the library* button (`F5`) does it when you want. *Read everything again* is in the menu.
+- Corrections follow a book that is moved to another folder or changed by another program.
+- If most of a library is missing, as with another disk in the same place, nothing is taken out without asking.
+- The list of libraries on the computer's own disk is saved too, without covers, so they also open at once.
+- Installing with pipx is now tested on Windows, macOS and Linux.
+
 ## 1.2.0 - 2026-12-27
 
 See your library without its disk.

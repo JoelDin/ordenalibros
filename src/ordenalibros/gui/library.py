@@ -8,10 +8,13 @@ from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
+    QLineEdit,
     QMenu,
+    QPlainTextEdit,
     QProgressBar,
     QSlider,
     QStackedWidget,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -27,6 +30,7 @@ from .session import GROUPS, SORTS, Session, language_name, num
 from .shelf import BookModel, BookTable, ShelfView, select_rows, selected_books
 from .sidebar import Sidebar
 from .theme import S2, S3, S4, S5, color
+from .updater import Updater
 from .widgets import Button, Combo, Elided, Segmented, label
 
 ZOOM = (120, 144, 168, 200, 240)
@@ -135,11 +139,12 @@ class _ReviewBar(QFrame):
 
 
 class _DiskBar(QFrame):
-    """Says that the disk is not connected, or how the copy to see the library without it is going."""
+    """Says that the disk is not connected, that new books are being read, or that covers are being saved."""
 
-    def __init__(self, keeper: Keeper):
+    def __init__(self, keeper: Keeper, updater: Updater):
         super().__init__()
-        self.keeper = keeper
+        self.keeper, self.updater = keeper, updater
+        self.part = 0.0  # how much is done
         row = QHBoxLayout(self)
         row.setContentsMargins(S4 + 40, 0, S4 + 6, 6)
         row.setSpacing(S3)
@@ -154,14 +159,20 @@ class _DiskBar(QFrame):
         self.dismissed = False
         keeper.changed.connect(self.refresh)
         keeper.progress.connect(self.refresh)
+        updater.changed.connect(self.refresh)
 
     def refresh(self) -> None:
-        k = self.keeper
+        k, u = self.keeper, self.updater
+        done, total = (u.done, u.total) if u.reading else (k.done, k.total)
+        self.part = done / total if k.connected and total else 0
         self.close_button.setVisible(k.connected)
         if not k.connected:
             self.dismissed = False
             text = tr("The disk is not connected")
             why = tr("This is your saved library: look, search and correct. Connect the disk to open or copy books.")
+        elif u.reading:
+            text = tr("Reading what is new: {n} of {total}", n=num(u.done), total=num(u.total))
+            why = tr("The books will appear when it ends. You can go on using the app.")
         else:
             text = tr("Saving covers: {n} of {total}", n=num(k.done), total=num(k.total))
             why = tr("When it ends you can see this library without its disk. You can go on using the app.")
@@ -169,7 +180,7 @@ class _DiskBar(QFrame):
         self.text.setFixedWidth(self.text.sizeHint().width())
         self.why.setText(why)
         self.why.setToolTip(why)
-        self.setVisible(not k.connected or k.saving and not self.dismissed)
+        self.setVisible(not k.connected or (k.saving or u.reading) and not self.dismissed)
         self.update()
 
     def _dismiss(self) -> None:
@@ -184,17 +195,17 @@ class _DiskBar(QFrame):
         r = QRectF(S4, 0, self.width() - 2 * S4, self.height() - 6)
         p.drawRoundedRect(r, 8, 8)
         icons.draw(p, "disk", QRectF(S4 + 13, r.center().y() - 9, 18, 18), color("ink2"))
-        k = self.keeper
-        if k.connected and k.total:
+        if self.part:
             p.setBrush(color("accent"))
-            p.drawRoundedRect(QRectF(r.left() + 8, r.bottom() - 3, (r.width() - 16) * k.done / k.total, 3), 1.5, 1.5)
+            p.drawRoundedRect(QRectF(r.left() + 8, r.bottom() - 3, (r.width() - 16) * self.part, 3), 1.5, 1.5)
 
 
 class LibraryPage(QWidget):
     message = Signal(str)
     another_folder = Signal()
+    update_wanted = Signal()
 
-    def __init__(self, session: Session, store: CoverStore, keeper: Keeper):
+    def __init__(self, session: Session, store: CoverStore, keeper: Keeper, updater: Updater):
         super().__init__()
         self.session, self.store = session, store
         self.search_text = ""
@@ -235,6 +246,10 @@ class LibraryPage(QWidget):
         self.sidebar_button = Button(icon="sidebar", kind="toggle", tip=tr("Filters"), checkable=True)
         self.sidebar_button.with_shortcut("F9")
         self.sidebar_button.clicked.connect(self._toggle_sidebar)
+        self.update_button = Button(icon="refresh", kind="ghost", tip=tr("Update the library"))
+        self.update_button.with_shortcut("F5")
+        self.update_button.clicked.connect(self.update_wanted)
+        updater.changed.connect(lambda: self.update_button.setEnabled(updater.task is None))
         self.panel_button = Button(icon="panel", kind="toggle", tip=tr("Book details"), checkable=True)
         self.panel_button.with_shortcut("Ctrl+I")
         self.panel_button.clicked.connect(self._toggle_panel)
@@ -270,7 +285,7 @@ class LibraryPage(QWidget):
         names.addWidget(self.count, 0, Qt.AlignmentFlag.AlignVCenter)
         names.addStretch(1)
         row.addLayout(names, 1)
-        for w in (self.slider, self.sorter, self.view_choice, self.panel_button):
+        for w in (self.update_button, self.slider, self.sorter, self.view_choice, self.panel_button):
             row.addWidget(w)
 
         self.busy = QWidget()
@@ -288,7 +303,7 @@ class LibraryPage(QWidget):
         busy.addWidget(stop)
         self.busy.hide()
 
-        self.disk_bar = _DiskBar(keeper)
+        self.disk_bar = _DiskBar(keeper, updater)
         keeper.changed.connect(self._disk_changed)
         self.review_bar = _ReviewBar()
         self.review_bar.go.connect(self.next_doubtful)
@@ -366,6 +381,19 @@ class LibraryPage(QWidget):
         self._titles(len(books))
         self._place_review_bar()
         self._show_view()
+
+    def updated(self) -> None:
+        """The folder has changed."""
+        self.sidebar.refresh()
+        if self.sidebar.active[0] == "duplicates":  # they have to be looked for again
+            self.filter("all")
+        else:
+            self.reload()
+
+    def typing(self) -> bool:
+        """Whether the user is writing in the panel of the book."""
+        focus = QApplication.focusWidget()
+        return isinstance(focus, (QLineEdit, QPlainTextEdit, QTextEdit)) and self.panel.isAncestorOf(focus)
 
     def _refresh_counts(self) -> None:
         self.sidebar.refresh()
