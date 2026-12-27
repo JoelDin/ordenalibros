@@ -31,10 +31,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
       - name: Install, test and update
+        env:  # the runners share a folder that pipx does not accept
+          PIPX_HOME: ${{ runner.temp }}/pipx
+          PIPX_BIN_DIR: ${{ runner.temp }}/pipx-bin
         run: |
           python -m pipx install "$SOURCE"
-          bin=$(python -m pipx environment --value PIPX_BIN_DIR)
-          "$bin/ordenalibros" --self-test
-          "$bin/ordenalibros-cli" --version
+          "$PIPX_BIN_DIR/ordenalibros" --self-test
+          "$PIPX_BIN_DIR/ordenalibros-cli" --version
           python -m pipx reinstall ordenalibros
-          "$bin/ordenalibros" --self-test
+          "$PIPX_BIN_DIR/ordenalibros" --self-test
