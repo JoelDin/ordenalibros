@@ -112,6 +112,11 @@ books/                                      sorted/
 
 ## Features
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/favourite-dark.webp">
+  <img src="docs/img/favourite-light.webp" width="900" alt="The first page: the favourite library, large, with some of its covers, how many books it has and a button to open it">
+</picture>
+
 | | |
 |---|---|
 | **Covers** | Shelves of real covers from EPUB, MOBI, PDF and comics, with a drawn one for books that have none. There is also a table view. |
