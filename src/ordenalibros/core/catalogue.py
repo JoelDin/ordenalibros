@@ -6,10 +6,12 @@ import base64
 import html
 import json
 import time
+from pathlib import Path
 
 from ..i18n import tr
 from .covers import cover
 from .model import Book
+from .offline import Thumbnails, available, saved
 from .text import clean, plain
 
 # Embedding a cover costs about 10 KB and some time, so a huge library gets drawn covers from here on.
@@ -26,11 +28,20 @@ def _script_safe(data) -> str:
     return s
 
 
-def write_html(file: str, books: list[Book], name: str, language: str) -> None:
+def _cover(book: Book, thumbnails: Thumbnails | None) -> str:
+    image = thumbnails.get(book) if thumbnails else cover(book, COVER_HEIGHT)
+    if not image:
+        return ""
+    kind = "webp" if image[8:12] == b"WEBP" else "jpeg"
+    return f"data:image/{kind};base64,{base64.b64encode(image).decode()}"
+
+
+def write_html(file: str, books: list[Book], name: str, language: str, root: Path | None = None) -> None:
+    thumbnails = Thumbnails(root) if root and not available(root) and saved(root) else None
     deadline = time.monotonic() + MAX_SECONDS
     rows, covers = [], 0
     for b in books:
-        image = cover(b, COVER_HEIGHT) if covers < MAX_COVERS and time.monotonic() < deadline else None
+        image = _cover(b, thumbnails) if covers < MAX_COVERS and time.monotonic() < deadline else ""
         covers += bool(image)
         author = clean(b.author)
         row = {
@@ -47,10 +58,12 @@ def write_html(file: str, books: list[Book], name: str, language: str) -> None:
             "d": clean(b.description)[:900],
             "f": " · ".join(b.formats),
             "k": b.pages or "",
-            "c": f"data:image/jpeg;base64,{base64.b64encode(image).decode()}" if image else "",
+            "c": image,
         }
         row["q"] = plain(" ".join(str(row[k]) for k in "taosgiy"))
         rows.append({k: v for k, v in row.items() if v})
+    if thumbnails:
+        thumbnails.close()
     texts = {
         k: tr(v)
         for k, v in {

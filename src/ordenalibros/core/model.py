@@ -77,6 +77,8 @@ class ScanResult:
     errors: list[str] = field(default_factory=list)  # folders that could not be read
     restored: int = 0  # books whose saved corrections were applied again
     skipped: list[Path] = field(default_factory=list)  # folders not looked into: earlier copies and `exclude`
+    kept: bool = False  # it can be seen later without its disk
+    from_memory: bool = False  # this is that saved copy: the disk was not read
 
 
 class CopyStatus(str, Enum):

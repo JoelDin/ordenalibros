@@ -9,6 +9,7 @@ from PySide6.QtCore import QSettings
 DEFAULTS = {
     "theme": "system", "language": "", "view": "grid", "sort": "author", "cover_size": 168, "pattern": "",
     "skip_duplicates": True, "reduce_motion": False, "sidebar": True, "details": "auto",
+    "keep_library": True,
 }
 
 

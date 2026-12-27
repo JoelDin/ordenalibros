@@ -22,6 +22,7 @@ from ordenalibros.i18n import tr
 from . import icons, settings
 from .covers import CoverStore
 from .detail import DetailPanel, open_path, show_in_folder
+from .keeper import Keeper
 from .session import GROUPS, SORTS, Session, language_name, num
 from .shelf import BookModel, BookTable, ShelfView, select_rows, selected_books
 from .sidebar import Sidebar
@@ -133,11 +134,67 @@ class _ReviewBar(QFrame):
                    color("warn_ink"))
 
 
+class _DiskBar(QFrame):
+    """Says that the disk is not connected, or how the copy to see the library without it is going."""
+
+    def __init__(self, keeper: Keeper):
+        super().__init__()
+        self.keeper = keeper
+        row = QHBoxLayout(self)
+        row.setContentsMargins(S4 + 40, 0, S4 + 6, 6)
+        row.setSpacing(S3)
+        self.setFixedHeight(42)
+        self.text = Elided(weight=600)
+        self.why = Elided(role="ink2")
+        self.close_button = Button(icon="close", kind="ghost", tip=tr("Dismiss"), small=True)
+        self.close_button.clicked.connect(self._dismiss)
+        row.addWidget(self.text)
+        row.addWidget(self.why, 1)
+        row.addWidget(self.close_button)
+        self.dismissed = False
+        keeper.changed.connect(self.refresh)
+        keeper.progress.connect(self.refresh)
+
+    def refresh(self) -> None:
+        k = self.keeper
+        self.close_button.setVisible(k.connected)
+        if not k.connected:
+            self.dismissed = False
+            text = tr("The disk is not connected")
+            why = tr("This is your saved library: look, search and correct. Connect the disk to open or copy books.")
+        else:
+            text = tr("Saving covers: {n} of {total}", n=num(k.done), total=num(k.total))
+            why = tr("When it ends you can see this library without its disk. You can go on using the app.")
+        self.text.setText(text)
+        self.text.setFixedWidth(self.text.sizeHint().width())
+        self.why.setText(why)
+        self.why.setToolTip(why)
+        self.setVisible(not k.connected or k.saving and not self.dismissed)
+        self.update()
+
+    def _dismiss(self) -> None:
+        self.dismissed = True
+        self.hide()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(color("sunk"))
+        r = QRectF(S4, 0, self.width() - 2 * S4, self.height() - 6)
+        p.drawRoundedRect(r, 8, 8)
+        icons.draw(p, "disk", QRectF(S4 + 13, r.center().y() - 9, 18, 18), color("ink2"))
+        k = self.keeper
+        if k.connected and k.total:
+            p.setBrush(color("accent"))
+            p.drawRoundedRect(QRectF(r.left() + 8, r.bottom() - 3, (r.width() - 16) * k.done / k.total, 3), 1.5, 1.5)
+
+
 class LibraryPage(QWidget):
     message = Signal(str)
     another_folder = Signal()
 
-    def __init__(self, session: Session, store: CoverStore):
+    def __init__(self, session: Session, store: CoverStore, keeper: Keeper):
         super().__init__()
         self.session, self.store = session, store
         self.search_text = ""
@@ -231,6 +288,8 @@ class LibraryPage(QWidget):
         busy.addWidget(stop)
         self.busy.hide()
 
+        self.disk_bar = _DiskBar(keeper)
+        keeper.changed.connect(self._disk_changed)
         self.review_bar = _ReviewBar()
         self.review_bar.go.connect(self.next_doubtful)
         self.review_bar.finished.connect(self.clear_filters)
@@ -247,8 +306,10 @@ class LibraryPage(QWidget):
         middle.setSpacing(0)
         middle.addWidget(bar)
         middle.addWidget(self.busy)
+        middle.addWidget(self.disk_bar)
         middle.addWidget(self.review_bar)
         middle.addWidget(self.stack, 1)
+        self.disk_bar.hide()
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
@@ -256,6 +317,7 @@ class LibraryPage(QWidget):
         row.addLayout(middle, 1)
         row.addWidget(self.panel)
 
+        self.disk_bar.refresh()  # not before it is inside the page, or it would show up as a window
         self.view = settings.get("view")
         self._narrow = None
         self._facets = QTimer(self, singleShot=True, interval=120)
@@ -476,6 +538,11 @@ class LibraryPage(QWidget):
         self.panel.show_books(self.panel.editor.books)
         self._facets.start()
 
+    def _disk_changed(self) -> None:
+        for v in (self.shelves, self.table):
+            v.viewport().update()
+        self.panel.update_cover()
+
     def _cover_ready(self, uid: str) -> None:
         row = self.model.row_of(uid)
         if row >= 0:
@@ -495,7 +562,7 @@ class LibraryPage(QWidget):
 
     def _open_first_file(self, index) -> None:
         book = self.model.rows[index.row()]
-        if book.files:
+        if book.files and self.session.ready(book.files[0]):
             open_path(book.files[0])
 
     def _context_menu(self, view, pos) -> None:
@@ -518,8 +585,8 @@ class LibraryPage(QWidget):
         menu.addSeparator()
         if len(books) == 1 and books[0].files:
             path = books[0].files[0]
-            menu.addAction(tr("Open this file"), lambda: open_path(path))
-            menu.addAction(tr("Show in folder"), lambda: show_in_folder(path))
+            menu.addAction(tr("Open this file"), lambda: self.session.ready(path) and open_path(path))
+            menu.addAction(tr("Show in folder"), lambda: self.session.ready(path) and show_in_folder(path))
             menu.addSeparator()
             if books[0].author:
                 menu.addAction(tr("All books by this author"), lambda: self.filter("author", books[0].author))
@@ -558,7 +625,7 @@ class LibraryPage(QWidget):
     # --- duplicates
 
     def find_duplicates(self) -> None:
-        if self._duplicates_task or not self.session.books:
+        if self._duplicates_task or not self.session.books or not self.session.ready():
             return
         self.busy_bar.setRange(0, 0)
         self.busy.show()

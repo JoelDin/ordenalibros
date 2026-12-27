@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 - 2026-12-27
+
+See your library without its disk.
+
+- Libraries on external disks open from *Recent folders* also when the disk is not connected: with their covers, search,
+  filters, statistics, corrections and exports. Opening or copying a book still needs the disk.
+- Only the list and small covers are kept, about 3 KB per book, and never the books. It can be turned off in *Settings*.
+- The app notices when the disk is connected or unplugged, and goes on from there.
+
 ## 1.1.0 - 2026-12-26
 
 Better authors, after trying it on a real library of 40,000 files.

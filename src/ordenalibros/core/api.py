@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Iterable
 from pathlib import Path
 
+from . import offline
 from .classify import classify
 from .corrections import reapply
 from .model import Cancelled, ScanResult
 from .readers import read_all
 from .scan import find_books
+
+log = logging.getLogger(__name__)
 
 
 def analyze(
@@ -18,8 +22,12 @@ def analyze(
     exclude: Path | Iterable[Path] | None = None,
     progress=lambda phase, done, total: None,
     cancelled=lambda: False,
+    keep: bool = False,
 ) -> ScanResult:
-    """Look at a folder without touching it. Phases: «scan» (total 0, not known yet), «read» and «classify»."""
+    """Look at a folder without touching it. Phases: «scan» (total 0, not known yet), «read» and «classify».
+
+    With `keep`, a small copy of the result is saved to see it without the disk: offline.load().
+    """
     root = Path(root).absolute()
     if not root.is_dir():
         raise NotADirectoryError("That folder does not exist or cannot be opened")
@@ -44,4 +52,11 @@ def analyze(
         lambda done, total: progress("classify", done, total),
         cancelled,
     )
-    return ScanResult(root, books, found.ignored, found.errors, reapply(root, books), found.skipped)
+    kept = False
+    if keep and books and offline.available(root):  # not if it was unplugged halfway: the last good copy is better
+        try:
+            offline.save(root, books, found.ignored)
+            kept = True
+        except OSError:  # the library is still useful without it
+            log.warning("The library could not be saved", exc_info=True)
+    return ScanResult(root, books, found.ignored, found.errors, reapply(root, books), found.skipped, kept)

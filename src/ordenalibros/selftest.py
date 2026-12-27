@@ -49,6 +49,15 @@ def _check(work: Path) -> None:
     pdf = next(b for b in books if b.title == "Emma")
     assert core.cover(pdf), "the PDF page could not be drawn"
 
+    from ordenalibros.gui.keeper import shrink
+
+    core.offline.save(library, books)
+    assert len(core.offline.load(library).books) == 3, "the library cannot be seen without its disk"
+    thumbnails = core.offline.Thumbnails(library)
+    core.offline.keep_covers(thumbnails, books, shrink, 400)
+    assert (thumbnails.get(pdf) or b"")[8:12] == b"WEBP", "covers cannot be saved"
+    thumbnails.close()
+
     for code in ("es", "gl"):
         i18n.set_language(code)
         assert i18n.tr("Library") == "Biblioteca", f"translation {code} is missing"

@@ -116,7 +116,7 @@ class _BigCover(QWidget):
 
 
 class _FileRow(QWidget):
-    def __init__(self, path: Path, twins: list[Path]):
+    def __init__(self, session: Session, path: Path):
         super().__init__()
         row = QHBoxLayout(self)
         row.setContentsMargins(0, S1, 0, S1)
@@ -124,7 +124,7 @@ class _FileRow(QWidget):
         text = QVBoxLayout()
         text.setSpacing(0)
         text.addWidget(Elided(path.name, mode=Qt.TextElideMode.ElideMiddle))
-        if twins:
+        if twins := session.twins(path):
             same = tr("Identical to {name}", name=twins[0].name)
             if len(twins) > 1:
                 same = tr("Identical to {n} other files", n=len(twins))
@@ -132,9 +132,9 @@ class _FileRow(QWidget):
             text.addWidget(note)
         row.addLayout(text, 1)
         see = Button(icon="open", kind="ghost", tip=tr("Open this file"), small=True)
-        see.clicked.connect(lambda: open_path(path))
+        see.clicked.connect(lambda: session.ready(path) and open_path(path))
         where = Button(icon="folder", kind="ghost", tip=tr("Show in folder"), small=True)
-        where.clicked.connect(lambda: show_in_folder(path))
+        where.clicked.connect(lambda: session.ready(path) and show_in_folder(path))
         row.addWidget(see)
         row.addWidget(where)
 
@@ -419,7 +419,7 @@ class _Editor(QWidget):
         self.files_title.setVisible(one)
         if one:
             for path in b.files[:40]:
-                self.files.addWidget(_FileRow(path, self.session.twins(path)))
+                self.files.addWidget(_FileRow(self.session, path))
             if len(b.files) > 40:
                 self.files.addWidget(label(tr("And {n} more.", n=len(b.files) - 40), "small"))
 
@@ -626,6 +626,9 @@ class DetailPanel(QFrame):
             self.area.verticalScrollBar().setValue(0)
         self.editor.show_books(books)
         self.stack.setCurrentIndex(1 if books else 0)
+
+    def update_cover(self) -> None:
+        self.editor.cover.update()
 
     def edit_field(self, name: str) -> None:
         w = self.editor.fields[name]
