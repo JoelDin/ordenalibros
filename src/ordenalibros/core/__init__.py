@@ -1,6 +1,6 @@
 """Everything OrdenaLibros does without a window: scan, classify, plan, copy and export."""
 
-from . import offline
+from . import offline, refresh
 from .api import analyze
 from .copier import check_destination, copy, find_duplicates, free_space, space_needed
 from .corrections import EDITABLE_FIELDS, apply_edit, forget_corrections, restore, save_corrections
@@ -51,6 +51,7 @@ __all__ = [
     "lookup",
     "offline",
     "plan",
+    "refresh",
     "restore",
     "save_corrections",
     "space_needed",

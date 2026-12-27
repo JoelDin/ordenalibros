@@ -10,7 +10,6 @@ from PySide6.QtGui import QImage
 from ordenalibros import core
 from ordenalibros.core import offline
 
-from . import settings
 from .covers import RATIO, CoverStore
 from .tasks import TaskPool
 
@@ -33,13 +32,11 @@ def shrink(image: bytes) -> bytes | None:
     return bytes(buffer.data()) or None
 
 
-def wanted(root: Path) -> bool:
-    """Whether to keep a copy of this library."""
-    return settings.get("keep_library") and offline.on_another_disk(root)
 
 
 class Keeper(QObject):
     changed = Signal()  # the disk came or went, or saving started or ended
+    back = Signal()  # the disk is here again
     progress = Signal()
     finished = Signal()
 
@@ -51,6 +48,7 @@ class Keeper(QObject):
         self.busy = lambda: False  # whether something more urgent is using the disk
         self.root: Path | None = None
         self.books: list = []
+        self.result: core.ScanResult | None = None
         self.thumbnails: offline.Thumbnails | None = None
         self.connected = True
         self.done = self.total = 0
@@ -66,13 +64,27 @@ class Keeper(QObject):
     def open(self, result: core.ScanResult) -> None:
         """Take charge of a library that has just been opened."""
         self.close()
-        self.root, self.books = result.root, result.books
-        self.connected = not result.from_memory
-        if result.kept:
+        self.result, self.root, self.books = result, result.root, result.books
+        self.connected = result.connected
+        # The covers of a library on the disk of this computer are always at hand: they would only waste space.
+        if result.kept and (not self.connected or offline.on_another_disk(self.root)):
             self.thumbnails = self.store.thumbnails = offline.Thumbnails(self.root)
             self._timer.start()
             if self.connected:
                 self._save()
+        self.changed.emit()
+
+    def update(self, update: core.refresh.Update, books: list) -> None:
+        """The folder has changed: save the covers of the new books."""
+        self.books = books
+        if self.thumbnails is None:
+            return
+        if self.task:
+            self.task.cancel()
+            self.task = None
+        self.thumbnails.forget(update.books)  # a changed file may have the same name and size
+        if self.connected:
+            self._save(quiet=True)
         self.changed.emit()
 
     def close(self, wait: bool = False) -> None:
@@ -105,7 +117,7 @@ class Keeper(QObject):
     def set_connected(self, connected: bool) -> None:
         if connected == self.connected or self.thumbnails is None:
             return
-        self.connected = connected
+        self.connected = self.result.connected = connected
         self.store.clear()  # what could not be read now may be, and the other way round
         if connected:
             self._save()
@@ -113,8 +125,10 @@ class Keeper(QObject):
             self.task.cancel()
             self.task = None
         self.changed.emit()
+        if connected:
+            self.back.emit()
 
-    def _save(self) -> None:
+    def _save(self, quiet: bool = False) -> None:
         thumbnails, books = self.thumbnails, self.books
         self.done, self.total = 0, len(books)
 
@@ -130,7 +144,7 @@ class Keeper(QObject):
                 if self.task is task:
                     self.task = None
                     self.changed.emit()
-                    if good:
+                    if good and not quiet:
                         self.finished.emit()
             return slot
 

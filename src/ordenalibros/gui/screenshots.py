@@ -82,6 +82,11 @@ def render(folder, outdir, language: str = "en", theme: str = "light", size: QSi
         library = window.library
         library.set_view("grid")
         shot("library")
+        settings.put_favourite(str(folder))
+        wait(lambda: not window.keeper.saving)
+        window.show_libraries()
+        shot("favourite")
+        window.show_page(library)
         books = library.model.rows
         star = next((b for b in books if b.series and len(b.title) < 40 and not b.needs_review), books[0])
         library.select_uids([star.uid])

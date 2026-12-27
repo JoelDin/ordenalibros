@@ -178,6 +178,17 @@ class Session(QObject):
         self._duplicate_uids.clear()
         self._search.clear()
 
+    def update(self, update: core.refresh.Update) -> None:
+        """Take in what has changed in the folder."""
+        self.books = self.result.books = core.refresh.apply(self.books, update)
+        self._search.clear()
+        self.duplicates = None
+        self._duplicate_uids.clear()
+        if any(b.edited for b in update.books):  # corrections of a file that was moved or changed
+            self._dirty = True
+            self._timer.start()
+        self.duplicates_changed.emit()
+
     def ready(self, path: Path | None = None) -> bool:
         """Whether a file, or the whole library, can be read now. If not, the user is told."""
         there = path.exists() if path else core.offline.available(self.root)

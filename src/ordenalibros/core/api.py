@@ -52,6 +52,8 @@ def analyze(
         lambda done, total: progress("classify", done, total),
         cancelled,
     )
+    for b in books:
+        b.times = {f: found.times[f] for f in b.files}
     kept = False
     if keep and books and offline.available(root):  # not if it was unplugged halfway: the last good copy is better
         try:

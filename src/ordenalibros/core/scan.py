@@ -40,8 +40,10 @@ AUDIO_SIZE = 20_000_000  # a whole audiobook; shorter ones are songs, voice note
 @dataclass
 class Found:
     books: list[tuple[Path, int]] = field(default_factory=list)  # path and size
+    times: dict[Path, int] = field(default_factory=dict)  # last modification of each one
     ignored: int = 0
     errors: list[str] = field(default_factory=list)
+    unread: list[str] = field(default_factory=list)  # paths of those errors
     skipped: list[Path] = field(default_factory=list)  # folders left out on purpose
 
 
@@ -85,13 +87,17 @@ def find_books(
                             else:
                                 folders.append(path)
                         elif _is_book(e):
-                            found.books.append((Path(path), e.stat().st_size))
+                            book, info = Path(path), e.stat()
+                            found.books.append((book, info.st_size))
+                            found.times[book] = int(info.st_mtime)
                         else:
                             found.ignored += 1
                     except OSError as error:
                         found.errors.append(str(error))
+                        found.unread.append(os.path.join(folder, e.name))
         except OSError as error:
             found.errors.append(str(error))
+            found.unread.append(folder)
         pending += reversed(folders)
         progress(len(found.books))
     return found

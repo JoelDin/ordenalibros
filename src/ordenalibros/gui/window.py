@@ -5,8 +5,9 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QRectF, QStandardPaths, Qt, QTimer
-from PySide6.QtGui import QIcon, QKeySequence, QPainter, QShortcut
+from PySide6.QtGui import QIcon, QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QFileDialog,
     QFrame,
@@ -27,13 +28,14 @@ from . import icons, settings
 from .covers import CoverStore
 from .detail import Field, human_size, open_path
 from .dialogs import SHORTCUTS, AboutDialog, Emblem, ListDialog, SettingsDialog, ShortcutsDialog, app_pixmap
-from .keeper import Keeper, wanted
+from .keeper import Keeper
 from .library import LibraryPage
 from .organise import OrganisePage
-from .session import Session, earlier_copy, num
+from .session import Session, earlier_copy, num, reason
 from .stats import StatsPage
 from .tasks import TaskPool
 from .theme import S1, S2, S4, color, theme
+from .updater import Updater
 from .welcome import ScanPage, WelcomePage
 from .widgets import Button, Elided, Tab, Toast, ask, fade_in
 
@@ -49,6 +51,24 @@ class _Header(QFrame):
         p = QPainter(self)
         p.fillRect(self.rect(), color("surface"))
         p.fillRect(0, self.height() - 1, self.width(), 1, color("line"))
+
+
+class _Home(QAbstractButton):
+    """The emblem of the app, which leads to the first page."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(32, 32)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAccessibleName(tr("My libraries"))
+        self.setToolTip(tr("My libraries"))
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        Emblem.renderer().render(p, QRectF(self.rect()))
+        if self.hasFocus():
+            p.setPen(QPen(color("accent"), 2))
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 6, 6)
 
 
 class _Search(Field):
@@ -77,7 +97,17 @@ class MainWindow(QMainWindow):
         self.store = CoverStore(self)
         self.session = Session(self.pool, self)
         self.keeper = Keeper(self.pool, self.store, self)
-        self.keeper.busy = lambda: self.organise.task is not None or self.library._duplicates_task is not None
+        self.updater = Updater(self.pool, self.session, self)
+        self.updater.free = self._list_may_change
+        self.updater.updated.connect(self._updated)
+        self.updater.up_to_date.connect(lambda: self.toast.say(tr("The library is up to date.")))
+        self.updater.suspicious.connect(self._many_gone)
+        self.updater.unplugged.connect(self._needs_disk)
+        self.updater.failed.connect(lambda error: self.toast.say(
+            tr("The library could not be updated: {reason}", reason=reason(error)), ms=12000))
+        self.keeper.back.connect(self.updater.check)
+        self.keeper.busy = lambda: (self.organise.task is not None or self.library._duplicates_task is not None
+                                    or self.updater.task is not None)
         self.keeper.finished.connect(self._library_kept)
         self.session.unavailable.connect(self._needs_disk)
         self.session.undo.indexChanged.connect(self._undo_changed)
@@ -105,7 +135,8 @@ class MainWindow(QMainWindow):
         self.welcome.open_folder.connect(lambda p: self.open_folder(Path(p)))
         self.scanning = ScanPage()
         self.scanning.cancel.connect(self.cancel_scan)
-        self.library = LibraryPage(self.session, self.store, self.keeper)
+        self.library = LibraryPage(self.session, self.store, self.keeper, self.updater)
+        self.library.update_wanted.connect(self.update_library)
         self.library.message.connect(self._library_says)
         self.library.another_folder.connect(self.choose_folder)
         self.statistics = QWidget()  # replaced by the real page the first time it is shown
@@ -132,7 +163,9 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(bar)
         row.setContentsMargins(S4, 0, S4, 0)
         row.setSpacing(S2)
-        row.addWidget(Emblem(32))
+        self.home = _Home()
+        self.home.clicked.connect(self.show_libraries)
+        row.addWidget(self.home)
         self.brand = Elided("OrdenaLibros", px=19, serif=True)
         self.brand.setFixedWidth(self.brand.sizeHint().width() + 4)
         row.addWidget(self.brand)
@@ -171,8 +204,9 @@ class MainWindow(QMainWindow):
 
     def _make_shortcuts(self) -> None:
         for name, slot in (
-            ("open", self.choose_folder), ("rescan", self.rescan), ("search", self.focus_search), ("undo", self.undo),
-            ("redo", self.redo), ("view", self._other_view), ("bigger", lambda: self.library.zoom(1)),
+            ("open", self.choose_folder), ("update", self.update_library), ("search", self.focus_search),
+            ("undo", self.undo), ("redo", self.redo), ("view", self._other_view),
+            ("bigger", lambda: self.library.zoom(1)),
             ("smaller", lambda: self.library.zoom(-1)), ("sidebar", lambda: self.library.sidebar_button.click()),
             ("panel", lambda: self.library.panel_button.click()), ("next", self.next_doubtful),
             ("confirm", self.confirm_authors), ("copy", self.organise_copy),
@@ -275,20 +309,32 @@ class MainWindow(QMainWindow):
         if folder:
             self.open_folder(Path(folder))
 
-    def open_folder(self, root: Path) -> None:
+    def show_libraries(self) -> None:
+        if not self.busy():
+            self.library.panel.editor.commit_pending()
+            self.show_page(self.welcome)
+
+    def open_folder(self, root: Path, everything: bool = False) -> None:
+        """Open a library: the saved one if there is, unless everything has to be read again."""
         if self.busy():
             return
         here = core.offline.available(root)
-        if not here and core.offline.saved(root):
-            self._open(root, lambda _: core.offline.load(root))
+        if core.offline.saved(root) and not (everything and here):
+            if here:
+                root = root.resolve()
+            self._open(root, lambda task: core.offline.load(root) or (self._read(root, task) if here else None))
             return
         if not root.is_dir():
             self.toast.say(tr("“{name}” is not available. If it is on another disk, connect it and try again.",
                               name=root.name or str(root)), ms=9000)
             return
         root = root.resolve()
-        left_out, keep = earlier_copy(root), wanted(root)
-        self._open(root, lambda task: core.analyze(root, left_out, lambda *a: task.report(a), task.cancelled, keep))
+        self._open(root, lambda task: self._read(root, task))
+
+    @staticmethod
+    def _read(root: Path, task) -> ScanResult:
+        return core.analyze(root, earlier_copy(root), lambda *a: task.report(a), task.cancelled,
+                            settings.get("keep_library"))
 
     def _open(self, root: Path, work) -> None:
         self.library.panel.editor.detach()
@@ -296,6 +342,7 @@ class MainWindow(QMainWindow):
         if not self._saved_or_given_up():  # what was just typed must be there when the folder is read again
             return
         self.keeper.close()
+        self.updater.stop()
         self.scanning.start(root)
         self.show_page(self.scanning)
         self.scan_task = self.pool.start(work, self._scanned, self._scan_failed, self._scan_stopped,
@@ -313,8 +360,52 @@ class MainWindow(QMainWindow):
         return True
 
     def rescan(self) -> None:
+        """Read every book again."""
         if self.session.root:
-            self.open_folder(self.session.root)
+            self.open_folder(self.session.root, everything=True)
+
+    def update_library(self) -> None:
+        """Look for changes in the folder and read only what is new."""
+        if self.session.root and not self.busy() and self.pages.currentWidget() is not self.organise:
+            self.toast.say(tr("Looking for changes…"), ms=600000, busy=True)
+            self.updater.check(asked=True)
+
+    def _list_may_change(self) -> bool:
+        return not (self.busy() or self.export_task or self._closing or self.library._duplicates_task
+                    or self.pages.currentWidget() is self.organise or self.library.typing()
+                    or QApplication.activePopupWidget() or QApplication.activeModalWidget())
+
+    def _updated(self, update, asked: bool) -> None:
+        self.keeper.update(update, self.session.books)
+        self.store.try_again(self.session.books)
+        self._remember()
+        self._old_stats = True
+        self.library.updated()
+        if self.pages.currentWidget() is self.statistics:
+            self.show_page(self.statistics)
+        elif self.pages.currentWidget() is self.welcome:
+            self.welcome.refresh()
+        self._refresh_header()
+        new, gone = update.added, update.removed
+        news = []
+        if new:
+            news.append(tr("1 new book") if new == 1 else tr("{n} new books", n=num(new)))
+        if gone:
+            news.append(tr("1 book is gone") if gone == 1 else tr("{n} books are gone", n=num(gone)))
+        self.toast.say(tr("Library updated: {news}.", news=", ".join(news)) if news else tr("Library updated."))
+
+    def _many_gone(self, n: int) -> None:
+        self.toast.say(tr("{n} files of this library are missing. If this is the right disk, update it.", n=num(n)),
+                       tr("Update"), self.update_library, ms=30000)
+
+    def _remember(self) -> None:
+        """A few facts of the open library, for the first page."""
+        books = self.session.books
+        some = [b for b in books if b.author and not b.needs_review and len(b.title) < 50] or books
+        some = {b.author: b for b in some[::max(1, len(some) // 40)]}  # one of each author
+        settings.put_summary(self.session.root, {
+            "books": len(books), "authors": len({b.author for b in books if b.author}),
+            "titles": [[b.title, b.author] for b in list(some.values())[:6]]})
 
     def cancel_scan(self) -> None:
         if self.scan_task:
@@ -333,6 +424,8 @@ class MainWindow(QMainWindow):
         self.session.open(result)
         self._old_stats = True
         settings.add_recent(self.session.root)
+        self._remember()
+        self.updater.open(look_now=result.from_memory and result.connected)
         self._library_says("clear-search")
         self.library.search_text = ""
         self.library.filter("all")
@@ -371,6 +464,7 @@ class MainWindow(QMainWindow):
         if not self._closing:
             if self.session.result:
                 self.keeper.open(self.session.result)  # the one that was open is still there
+                self.updater.open(look_now=False)
             self.show_page(self.library if self.session.root else self.welcome)
 
     def _needs_disk(self) -> None:
@@ -538,8 +632,11 @@ class MainWindow(QMainWindow):
 
         add(tr("Open another folder…") if self.session.root else tr("Open a folder…"), "open", self.choose_folder,
             not self.busy())
+        add(tr("My libraries"), "", self.show_libraries, not self.busy())
         if self.session.root:
-            add(tr("Read the folder again"), "rescan", self.rescan, not self.busy())
+            add(tr("Update the library"), "update", self.update_library,
+                not self.busy() and self.pages.currentWidget() is not self.organise)
+            add(tr("Read everything again"), "", self.rescan, not self.busy())
             menu.addSeparator()
             review = [b for b in self.session.books if b.needs_review]
             free = not self.busy()
@@ -575,7 +672,7 @@ class MainWindow(QMainWindow):
         except OSError as error:
             self.toast.say(tr("The corrections could not be deleted: {reason}", reason=str(error)))
             return
-        self.rescan()
+        self.open_folder(self.session.root)
 
     def keep_library(self, on: bool) -> None:
         """Turning it off deletes what was saved. It is saved again when a folder is read."""
@@ -648,6 +745,7 @@ class MainWindow(QMainWindow):
         self.library.panel.editor.detach()
         self.organise.planning.detach()
         self.keeper.close()
+        self.updater.stop()
         settings.put_raw("geometry", self.saveGeometry())
         self.hide()
         self.clean_exit = self.pool.shutdown() and self.store.shutdown()
