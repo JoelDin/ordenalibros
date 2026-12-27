@@ -23,7 +23,8 @@ def read(window, folder):
     wait(lambda: not window.keeper.saving)
 
 
-def unplug(folder):
+def unplug(window, folder):
+    wait(lambda: window.store.idle() and not window.keeper._look)  # Windows does not rename a folder in use
     away = folder.with_name("unplugged")
     folder.rename(away)
     return away
@@ -40,7 +41,7 @@ def facts(window):
 def test_the_library_opens_without_its_disk(window, disk):
     read(window, disk)
     before = facts(window)
-    unplug(disk)
+    unplug(window, disk)
     window.open_folder(disk)
     wait(lambda: window.scan_task is None)
     assert window.pages.currentWidget() is window.library
@@ -55,7 +56,7 @@ def test_the_library_opens_without_its_disk(window, disk):
 
 def test_covers_are_seen_without_the_disk(window, disk):
     read(window, disk)
-    unplug(disk)
+    unplug(window, disk)
     window.keeper.look()
     wait(lambda: not window.keeper.connected)
     b = next(b for b in window.session.books if any(f.name == "cover.pdf" for f in b.files))
@@ -69,7 +70,7 @@ def test_covers_are_seen_without_the_disk(window, disk):
 
 def test_corrections_made_without_the_disk_are_there_when_it_is_back(window, disk):
     read(window, disk)
-    away = unplug(disk)
+    away = unplug(window, disk)
     window.open_folder(disk)
     wait(lambda: window.scan_task is None)
     window.session.edit([book(window, "Dune")], {"series": "Arrakis"})
@@ -86,7 +87,7 @@ def test_what_needs_the_disk_says_so(window, disk, monkeypatch):
     opened = []
     monkeypatch.setattr("ordenalibros.gui.library.open_path", opened.append)
     read(window, disk)
-    away = unplug(disk)
+    away = unplug(window, disk)
     select(window, "Dune")
     window.library._open_first_file(window.library.shelves.currentIndex())
     assert not opened and window.toast.isVisible()
@@ -106,7 +107,7 @@ def test_the_disk_coming_and_going_is_noticed(window, disk):
     window.keeper._timer.setInterval(20)
     read(window, disk)
     assert not window.library.disk_bar.isVisible()
-    away = unplug(disk)
+    away = unplug(window, disk)
     wait(lambda: window.library.disk_bar.isVisible())
     plug(away, disk)
     wait(lambda: not window.library.disk_bar.isVisible())
@@ -122,7 +123,7 @@ def test_covers_left_halfway_are_finished_when_the_disk_is_back(window, disk, mo
     read(window, disk)
     assert window.keeper.thumbnails.missing(window.session.books)
     monkeypatch.setattr(offline, "keep_covers", real)
-    away = unplug(disk)
+    away = unplug(window, disk)
     window.keeper.look()
     wait(lambda: not window.keeper.connected)
     plug(away, disk)
@@ -135,7 +136,7 @@ def test_covers_left_halfway_are_finished_when_the_disk_is_back(window, disk, mo
 def test_an_empty_mount_point_does_not_replace_the_library(window, disk):
     read(window, disk)
     n = len(window.session.books)
-    unplug(disk)
+    unplug(window, disk)
     disk.mkdir()
     read(window, disk)
     assert len(window.session.books) == n and not window.keeper.connected
@@ -143,7 +144,7 @@ def test_an_empty_mount_point_does_not_replace_the_library(window, disk):
 
 def test_exports_work_without_the_disk(window, disk, tmp_path):
     read(window, disk)
-    unplug(disk)
+    unplug(window, disk)
     for kind, (_, suffix) in core.EXPORTERS.items():
         core.export(tmp_path / f"list{suffix}", window.session.books, kind, disk)
     assert "data:image/webp;base64," in (tmp_path / "list.html").read_text(encoding="utf-8")
@@ -151,7 +152,7 @@ def test_exports_work_without_the_disk(window, disk, tmp_path):
 
 def test_a_damaged_copy_is_explained(window, disk):
     read(window, disk)
-    unplug(disk)
+    unplug(window, disk)
     offline._path(disk, ".library").write_bytes(b"nonsense")
     window.open_folder(disk)
     wait(lambda: window.scan_task is None)
@@ -176,14 +177,14 @@ def test_nothing_is_saved_of_a_library_on_this_computer(window, library, monkeyp
 
 def test_the_welcome_page_tells_which_folders_are_saved(window, disk):
     read(window, disk)
-    unplug(disk)
+    unplug(window, disk)
     window.show_page(window.welcome)
     assert window.welcome.recent.itemAt(0).widget().saved
 
 
 def test_the_language_can_change_without_the_disk(window, disk):
     read(window, disk)
-    unplug(disk)
+    unplug(window, disk)
     window.keeper.look()
     wait(lambda: not window.keeper.connected)
     window.change_language("es")
