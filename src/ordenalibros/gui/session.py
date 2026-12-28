@@ -196,6 +196,15 @@ class Session(QObject):
             self.unavailable.emit()
         return there
 
+    @staticmethod
+    def file(book: Book) -> Path:
+        """The one to open: the first that is still there."""
+        return next((f for f in book.files if f.exists()), book.files[0])
+
+    def lost(self, path: Path) -> bool:
+        """Deleted from the folder, and not just unplugged."""
+        return self.result.connected and not path.exists() and core.offline.available(self.root)
+
     def suggested_destination(self) -> Path:
         return self.root / ("sorted" if current_language() == "en" else "ordenados")
 

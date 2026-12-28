@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.1 - 2026-12-28
+
+Your library only grows.
+
+- Books that are deleted from the folder stay in the library, with what is known of them, also after *Read everything
+  again*. This needs the saved copy of the list, which is on unless you turned it off in *Settings*.
+- Their files are marked as no longer in the folder, and are left out when copying.
+- A deleted book that comes back is not shown twice.
+
 ## 1.3.0 - 2026-12-27
 
 Your favourite library first, and always up to date.

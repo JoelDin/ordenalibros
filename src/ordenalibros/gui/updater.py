@@ -18,7 +18,7 @@ class Updater(QObject):
     changed = Signal()  # it started, ended, or goes on reading
     updated = Signal(object, bool)  # the Update that the session has just taken in, and whether the user asked
     up_to_date = Signal()  # the user asked and there was nothing
-    suspicious = Signal(int)  # most books are gone: how many
+    suspicious = Signal(int)  # none of the known files is there: how many
     unplugged = Signal()  # the user asked and the disk is not there
     failed = Signal(object)
 
@@ -121,7 +121,7 @@ class Updater(QObject):
                 self.check(asked=True)
             elif not self._warned:
                 self._warned = True
-                self.suspicious.emit(len(found.gone))
+                self.suspicious.emit(len(found.missing))
         elif asked:
             self.up_to_date.emit()
 

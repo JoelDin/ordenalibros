@@ -386,16 +386,13 @@ class MainWindow(QMainWindow):
         elif self.pages.currentWidget() is self.welcome:
             self.welcome.refresh()
         self._refresh_header()
-        new, gone = update.added, update.removed
-        news = []
-        if new:
-            news.append(tr("1 new book") if new == 1 else tr("{n} new books", n=num(new)))
-        if gone:
-            news.append(tr("1 book is gone") if gone == 1 else tr("{n} books are gone", n=num(gone)))
-        self.toast.say(tr("Library updated: {news}.", news=", ".join(news)) if news else tr("Library updated."))
+        new = update.added
+        news = tr("1 new book") if new == 1 else tr("{n} new books", n=num(new))
+        self.toast.say(tr("Library updated: {news}.", news=news) if new else tr("Library updated."))
 
     def _many_gone(self, n: int) -> None:
-        self.toast.say(tr("{n} files of this library are missing. If this is the right disk, update it.", n=num(n)),
+        self.toast.say(tr("None of the {n} files of this library is here. If this is the right disk, update it.",
+                          n=num(n)),
                        tr("Update"), self.update_library, ms=30000)
 
     def _remember(self) -> None:
@@ -469,6 +466,9 @@ class MainWindow(QMainWindow):
 
     def _needs_disk(self) -> None:
         self.keeper.look()
+        if core.offline.available(self.session.root):
+            self.toast.say(tr("That file is no longer in the folder. The book stays in your library."), ms=9000)
+            return
         self.toast.say(tr("“{name}” is not available. If it is on another disk, connect it and try again.",
                           name=self.session.root.name), ms=9000)
 

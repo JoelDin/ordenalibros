@@ -286,11 +286,10 @@ def keep_covers(
         file, _ = job
         book, others = left.pop(file)
         image = shrink(image) if isinstance(image, bytes) else None
-        if image is None and not os.path.exists(file):
-            if not available(thumbnails.root):
-                stop = Disconnected()
-                return
-        elif image is None and others:
+        if image is None and not os.path.exists(file) and not available(thumbnails.root):
+            stop = Disconnected()
+            return
+        if image is None and others:
             left[str(others[0])] = (book, others[1:])  # tried in the next round
             return
         elif not thumbnails.put(book, image):
