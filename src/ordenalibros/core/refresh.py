@@ -1,4 +1,7 @@
-"""Brings a library that is already known up to date: only the files that are new or have changed are read."""
+"""Brings a library that is already known up to date: only the files that are new or have changed are read.
+
+A library only grows: books whose files are deleted from the folder stay in it.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +16,7 @@ from .corrections import EDITABLE_FIELDS, apply_edit, reapply
 from .model import Book, Cancelled, _next_uid
 from .readers import read_all
 from .scan import Found, find_books
+from .text import plain
 from .workers import Worker
 
 log = logging.getLogger(__name__)
@@ -26,19 +30,20 @@ class Changes:
 
     root: Path
     read: list[Path] = field(default_factory=list)  # new files, and those with other content
-    gone: list[Path] = field(default_factory=list)
+    gone: list[Path] = field(default_factory=list)  # files that are now somewhere else, see origin
+    missing: list[Path] = field(default_factory=list)  # files that are nowhere: their books are kept
     origin: dict[Path, Path] = field(default_factory=dict)  # files moved or changed -> what they were before
     sizes: dict[Path, int] = field(default_factory=dict)  # of the files to read
     times: dict[Path, int] = field(default_factory=dict)
     known: int = 0  # files there were before
 
     def __bool__(self) -> bool:
-        return bool(self.read or self.gone)
+        return bool(self.read)
 
     @property
     def suspicious(self) -> bool:
-        """Most of the library is missing: it may be another disk in the same place."""
-        return len(self.gone) > 20 and len(self.gone) - len(self.origin) > self.known / 2
+        """There are books, but none of those known: it may be another disk in the same place."""
+        return bool(self.read) and 0 < self.known == len(self.missing)
 
 
 @dataclass
@@ -49,7 +54,6 @@ class Update:
     books: list[Book] = field(default_factory=list)  # new ones
     joined: list[tuple[Path, Book]] = field(default_factory=list)  # new formats of the book that has that file
     added: int = 0  # filled by apply(), for the user
-    removed: int = 0
 
 
 def _same_time(a: int, b: int) -> bool:
@@ -74,22 +78,55 @@ def compare(root: Path, books: list[Book], found: Found) -> Changes:
         changes.read.append(path)
         changes.sizes[path], changes.times[path] = size, time
     unread = set(found.unread)
-    changes.gone = [f for f in old if f not in now and unread.isdisjoint((str(f), *map(str, f.parents)))]
-    if changes.gone and changes.read:  # the same file in another folder, or with another name
+    away = [f for f in old if f not in now and unread.isdisjoint((str(f), *map(str, f.parents)))]
+    if away and changes.read:  # the same file in another folder, or with another name
         by_size: dict[int, list[Path]] = {}
-        for f in changes.gone:
+        for f in away:
             by_size.setdefault(old[f].sizes.get(f, 0), []).append(f)
         for path in changes.read:
             same = [
                 f
                 for f in by_size.get(changes.sizes[path], ())
-                if path not in changes.origin and _same_time(old[f].times.get(f, -1), changes.times[path])
+                if path not in changes.origin
+                and (f.name == path.name or _same_time(old[f].times.get(f, -1), changes.times[path]))
             ]
             named = [f for f in same if f.name == path.name] or same
             if len(named) == 1:
                 changes.origin[path] = named[0]
                 by_size[changes.sizes[path]].remove(named[0])
+    moved = set(changes.origin.values())
+    changes.gone = [f for f in away if f in moved]
+    changes.missing = [f for f in away if f not in moved]
     return changes
+
+
+def keep_missing(root: Path, books: list[Book], found: Found) -> list[Book]:
+    """After reading everything again: the books, and those of the saved library that are not in the folder now."""
+    saved = offline.load(root, corrected=False)
+    if saved is None:
+        return books
+    changes = compare(root, saved.books, found)
+    here, moved = {f for f, _ in found.books}, {old: new for new, old in changes.origin.items()}
+    owner = {f: b for b in books for f in b.files}
+    known = {f for b in saved.books for f in b.files} | set(changes.origin)
+    fresh = {_work(b): b for b in books if b.author and known.isdisjoint(b.files)}
+    kept = []
+    for old in saved.books:
+        lost = [f for f in old.files if f not in here and f not in moved]
+        if not lost:
+            continue
+        now = next((owner[g] for f in old.files if (g := moved.get(f, f)) in owner), None) or fresh.get(_work(old))
+        if now:
+            lost = [f for f in lost if f.suffix.lower() not in {g.suffix.lower() for g in now.files}]
+            _set_files(now, [*now.files, *lost], {**old.sizes, **now.sizes}, {**old.times, **now.times})
+        else:
+            _set_files(old, lost, old.sizes, old.times)
+            kept.append(old)
+    return sorted([*books, *kept], key=order)
+
+
+def _work(b: Book) -> tuple:
+    return plain(b.title), plain(b.author), plain(b.series), b.number
 
 
 def look(
@@ -208,7 +245,7 @@ def apply(books: list[Book], update: Update, corrections: bool = True) -> list[B
     With `corrections`, new books get what the user had typed for them, and moved ones what they had.
     """
     changes = update.changes
-    away = {*changes.gone, *changes.read}
+    away, missing = {*changes.gone, *changes.read}, set(changes.missing)
     owner = {f: b for b in books for f in b.files}
     before = {new: owner[old] for new, old in changes.origin.items() if old in owner}
     touched = {id(owner[f]): owner[f] for f in away if f in owner}
@@ -216,7 +253,9 @@ def apply(books: list[Book], update: Update, corrections: bool = True) -> list[B
         _set_files(b, [f for f in b.files if f not in away], b.sizes, b.times)
     for file, extra in update.joined:
         b = owner[file]
-        files = [*b.files, *(f for f in extra.files if f not in b.files)]
+        again = {f.suffix.lower() for f in extra.files}  # a format that was deleted and is back takes its place
+        files = [f for f in b.files if f not in missing or f.suffix.lower() not in again]
+        files += [f for f in extra.files if f not in files]
         _set_files(b, files, {**b.sizes, **extra.sizes}, {**b.times, **extra.times})
         b.warnings = sorted({*b.warnings, *extra.warnings})
         for f in FILL:
@@ -233,7 +272,6 @@ def apply(books: list[Book], update: Update, corrections: bool = True) -> list[B
     left = [b for b in books if b.files]
     replaced = {id(before[f]) for b in update.books for f in b.files if f in before and not before[f].files}
     update.added = max(0, len(update.books) - len(replaced))
-    update.removed = max(0, len(books) - len(left) - len(replaced))
     return sorted([*left, *update.books], key=order)
 
 

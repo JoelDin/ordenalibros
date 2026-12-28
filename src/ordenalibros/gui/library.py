@@ -590,8 +590,8 @@ class LibraryPage(QWidget):
 
     def _open_first_file(self, index) -> None:
         book = self.model.rows[index.row()]
-        if book.files and self.session.ready(book.files[0]):
-            open_path(book.files[0])
+        if book.files and self.session.ready(path := self.session.file(book)):
+            open_path(path)
 
     def _context_menu(self, view, pos) -> None:
         books = self.selected()
@@ -612,7 +612,7 @@ class LibraryPage(QWidget):
             menu.addAction(tr("Look up online"), self.look_up_selected)
         menu.addSeparator()
         if len(books) == 1 and books[0].files:
-            path = books[0].files[0]
+            path = self.session.file(books[0])
             menu.addAction(tr("Open this file"), lambda: self.session.ready(path) and open_path(path))
             menu.addAction(tr("Show in folder"), lambda: self.session.ready(path) and show_in_folder(path))
             menu.addSeparator()

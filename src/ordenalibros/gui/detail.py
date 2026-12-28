@@ -130,6 +130,8 @@ class _FileRow(QWidget):
                 same = tr("Identical to {n} other files", n=len(twins))
             note = Elided(same, "warn_ink", 12)
             text.addWidget(note)
+        if session.lost(path):
+            text.addWidget(Elided(tr("No longer in the folder"), "muted", 12))
         row.addLayout(text, 1)
         see = Button(icon="open", kind="ghost", tip=tr("Open this file"), small=True)
         see.clicked.connect(lambda: session.ready(path) and open_path(path))

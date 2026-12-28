@@ -237,7 +237,9 @@ class CoverStore(QThread):
     def _read(self, book: Book) -> bytes | None:
         thumbnails = self.thumbnails
         if thumbnails and book.files and not book.files[0].exists():
-            return thumbnails.get(book)
+            image = thumbnails.get(book)
+            if image or not any(f.exists() for f in book.files[1:]):
+                return image
         return core.cover(book)
 
     def run(self) -> None:

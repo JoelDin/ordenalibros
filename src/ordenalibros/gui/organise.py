@@ -464,10 +464,10 @@ class PlanView(QWidget):
             self.space_text.setText(tr("Fix what is marked in red to go on."))
             set_role(self.space_text, "muted")
             return
-        books = self.session.books
+        root, books = self.session.root, self.session.books
 
         def work(task):
-            items = core.plan(books, destination, pattern)
+            items = core.present(root, core.plan(books, destination, pattern))
             if task.cancelled():
                 raise core.Cancelled
             return Preview(build_tree(items, destination), items, core.space_needed(items),
@@ -855,7 +855,7 @@ class OrganisePage(QStackedWidget):
         name = tr("Book list") + core.EXPORTERS["xlsx"][1]
 
         def work(task):
-            items = core.plan(books, destination, pattern)
+            items = core.present(root, core.plan(books, destination, pattern))
             report = core.copy(items, skip, task.report, task.cancelled, task.paused)
             result = CopyResult(report, destination, None)
             if not (report.cancelled or report.out_of_space):

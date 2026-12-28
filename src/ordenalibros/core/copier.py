@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from ..i18n import tr
+from . import offline
 from .model import Book, Cancelled, CopyItem, CopyProgress, CopyReport, CopyStatus
 from .paths import long_path, mark_copy
 from .templates import _fold
@@ -78,6 +79,13 @@ def check_destination(root: Path, destination: Path) -> str | None:
     if not os.access(base, os.W_OK | os.X_OK):
         return "You cannot write in the destination"
     return None
+
+
+def present(root: Path, items: list[CopyItem]) -> list[CopyItem]:
+    """Leave out the files that are no longer in the library. With the disk unplugged nothing can be said."""
+    if not offline.available(root):
+        return items
+    return [i for i in items if os.path.exists(long_path(i.source))]
 
 
 def space_needed(items: list[CopyItem]) -> int:

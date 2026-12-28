@@ -2,7 +2,7 @@
 
 from . import offline, refresh
 from .api import analyze
-from .copier import check_destination, copy, find_duplicates, free_space, space_needed
+from .copier import check_destination, copy, find_duplicates, free_space, present, space_needed
 from .corrections import EDITABLE_FIELDS, apply_edit, forget_corrections, restore, save_corrections
 from .covers import cover
 from .export import EXPORTERS, export
@@ -51,6 +51,7 @@ __all__ = [
     "lookup",
     "offline",
     "plan",
+    "present",
     "refresh",
     "restore",
     "save_corrections",

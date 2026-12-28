@@ -37,9 +37,8 @@ def test_the_result_is_the_same_as_reading_everything(root):
     books = analyze(root, keep=True).books
     epub(root / "Niebla.epub", "Niebla", "Marta Vidal")
     epub(root / "Faro.epub", "Faro", "Iker Soto")
-    (root / "Bruma.epub").unlink()
     now, changes = again(root, books, keep=True)
-    assert len(changes.read) == 2 and len(changes.gone) == 1
+    assert len(changes.read) == 2 and not changes.gone and not changes.missing
     everything = analyze(root).books
     assert facts(now) == facts(everything)
     assert facts(offline.load(root).books) == facts(everything)
@@ -56,7 +55,7 @@ def test_the_books_that_were_there_are_the_same_objects(root):
     assert marea.formats == ["EPUB", "PDF"] and marea.size == sum(f.stat().st_size for f in marea.files)
     (root / "Marea.epub").unlink()
     now, _ = again(root, now)
-    assert marea in now and marea.formats == ["PDF"]
+    assert marea in now and marea.formats == ["EPUB", "PDF"]
 
 
 def test_a_changed_book_is_read_again_and_keeps_what_the_user_typed(root):
@@ -83,7 +82,7 @@ def test_a_moved_book_keeps_what_the_user_typed(root):
     now = refresh.apply(books, update)
     new = next(b for b in now if b.title == "Bruma")
     assert new.publisher == "Mar" and not new.selected and new.files == [root / "Vidal" / "Bruma.epub"]
-    assert (update.added, update.removed) == (0, 0)
+    assert update.added == 0 and len(now) == len(books)
 
 
 def test_the_clock_of_a_fat_disk(root):
@@ -111,9 +110,9 @@ def test_a_folder_that_cannot_be_read_is_not_empty(root):
 
     found = find_books(root)
     found.books = [x for x in found.books if x[0].parent == root]
-    assert refresh.compare(root, books, found).gone == [root / "sub" / "Faro.epub"]
+    assert refresh.compare(root, books, found).missing == [root / "sub" / "Faro.epub"]
     found.unread = [str(root / "sub")]
-    assert not refresh.compare(root, books, found)
+    assert not refresh.compare(root, books, found).missing
 
 
 def test_unplugged(root, tmp_path):
@@ -131,10 +130,69 @@ def test_another_disk_in_the_same_place(root, tmp_path):
     from ordenalibros.core.scan import Found
 
     books = [Book(str(i), files=[root / f"{i}.epub"], sizes={root / f"{i}.epub": i}) for i in range(100)]
-    some = Found([(root / f"{i}.epub", i) for i in range(30)])
-    assert refresh.compare(root, books, some).suspicious
-    most = Found([(root / f"{i}.epub", i) for i in range(80)])
-    assert not refresh.compare(root, books, most).suspicious
+    others = [(root / f"other {i}.epub", 1000 + i) for i in range(30)]
+    assert refresh.compare(root, books, Found(others)).suspicious
+    assert not refresh.compare(root, books, Found([(root / "1.epub", 1), *others])).suspicious
+    assert not refresh.compare(root, books, Found([]))  # nothing to add
+
+
+def titles(books):
+    return sorted(b.title for b in books)
+
+
+def test_deleted_books_stay(root):
+    books = analyze(root, keep=True).books
+    (root / "Bruma.epub").unlink()
+    assert not refresh.look(root, books)
+    epub(root / "Faro.epub", "Faro", "Iker Soto")
+    now, _ = again(root, books, keep=True)
+    assert titles(now) == ["Bruma", "Faro", "Marea", "Torre"]
+    assert titles(offline.load(root).books) == titles(now)
+
+
+def test_reading_everything_again_loses_nothing(root):
+    pdf(root / "Marea - Marta Vidal.pdf")
+    books = analyze(root, keep=True).books
+    bruma = next(b for b in books if b.title == "Bruma")
+    apply_edit(bruma, {"series": "Nieblas"})
+    save_corrections(root, books)
+    (root / "Bruma.epub").unlink()
+    (root / "Marea - Marta Vidal.pdf").unlink()
+    (root / "sub").mkdir()
+    (root / "Torre - Marta Vidal.pdf").rename(root / "sub" / "Torre - Marta Vidal.pdf")
+    for _ in range(2):
+        now = analyze(root, keep=True).books
+        assert titles(now) == ["Bruma", "Marea", "Torre"]
+        assert next(b for b in now if b.title == "Bruma").series == "Nieblas"
+        assert next(b for b in now if b.title == "Marea").formats == ["EPUB", "PDF"]
+        assert titles(offline.load(root).books) == titles(now)
+    for f in [*root.glob("*.epub"), *root.glob("sub/*.pdf")]:
+        f.unlink()
+    assert titles(analyze(root, keep=True).books) == ["Bruma", "Marea", "Torre"]
+
+
+@pytest.mark.parametrize("everything", [False, True])
+@pytest.mark.parametrize("name", ["Bruma.epub", "Bruma - otra vez.epub"])
+def test_a_deleted_book_that_comes_back_is_not_repeated(root, everything, name):
+    books = analyze(root, keep=True).books
+    (root / "Bruma.epub").unlink()
+    now, _ = again(root, books, keep=True)
+    (root / "sub").mkdir()
+    epub(root / "sub" / name, "Bruma", "Marta Vidal")
+    os.utime(root / "sub" / name, (1e9, 1e9))
+    now = analyze(root, keep=True).books if everything else again(root, now, keep=True)[0]
+    assert titles(now) == ["Bruma", "Marea", "Torre"]
+    assert next(b for b in now if b.title == "Bruma").files == [root / "sub" / name]
+
+
+def test_only_what_is_there_is_copied(root, tmp_path):
+    from ordenalibros.core import plan, present
+
+    items = plan(analyze(root).books, tmp_path / "out")
+    (root / "Bruma.epub").unlink()
+    assert len(present(root, items)) == 2
+    root.rename(tmp_path / "away")
+    assert present(root, items) == items
 
 
 def test_cancelled(root):

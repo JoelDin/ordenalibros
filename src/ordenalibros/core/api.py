@@ -7,7 +7,7 @@ import time
 from collections.abc import Iterable
 from pathlib import Path
 
-from . import offline
+from . import offline, refresh
 from .classify import classify
 from .corrections import reapply
 from .model import Cancelled, ScanResult
@@ -26,7 +26,8 @@ def analyze(
 ) -> ScanResult:
     """Look at a folder without touching it. Phases: «scan» (total 0, not known yet), «read» and «classify».
 
-    With `keep`, a small copy of the result is saved to see it without the disk: offline.load().
+    With `keep`, a small copy of the result is saved to see it without the disk: offline.load(). Books that were in
+    that copy and are no longer in the folder are kept.
     """
     root = Path(root).absolute()
     if not root.is_dir():
@@ -55,7 +56,10 @@ def analyze(
     for b in books:
         b.times = {f: found.times[f] for f in b.files}
     kept = False
-    if keep and books and offline.available(root):  # not if it was unplugged halfway: the last good copy is better
+    there = keep and offline.available(root)  # if it was unplugged halfway the last good copy is better
+    if there:
+        books = refresh.keep_missing(root, books, found)
+    if there and books:
         try:
             offline.save(root, books, found.ignored)
             kept = True

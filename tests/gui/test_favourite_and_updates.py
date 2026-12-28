@@ -43,8 +43,8 @@ def test_opening_again_is_immediate_and_brings_what_is_new(window, disk, full_re
     (disk / "emma.epub").unlink()
     opens(window, disk)
     assert len(full_readings) == 1  # only what is new was read
-    assert "Nova" in titles(window) and "Emma" not in titles(window)
-    assert "1 new book" in window.toast.text.text() and "1 book is gone" in window.toast.text.text()
+    assert {"Nova", "Emma"} <= titles(window)  # what is deleted stays
+    assert "1 new book" in window.toast.text.text()
     assert {b.title for b in window.library.model.rows} == titles(window)
     assert not window.keeper.thumbnails.missing(window.session.books)
     assert {b.title for b in offline.load(disk).books} == titles(window)
@@ -145,14 +145,31 @@ def test_another_disk_in_the_same_place_is_not_believed(window, disk):
         (disk / f"Story number {i} of many.txt").write_text(f"story {i}")
     opens(window, disk)
     n = len(window.session.books)
-    for f in disk.glob("Story*"):
+    for f in [f for f in disk.rglob("*") if f.is_file()]:
         f.unlink()
+    _epub(disk / "nova.epub", "Nova", "Samuel Delany")
     window.updater.check()
     settle(window)
     assert len(window.session.books) == n and window.toast.action.text() == "Update"
     window.toast._run()
     settle(window)
-    assert len(window.session.books) == n - 40
+    assert len(window.session.books) == n + 1
+
+
+def test_deleted_books_stay_and_say_so(window, disk):
+    opens(window, disk)
+    before = titles(window)
+    (disk / "emma.epub").unlink()
+    window.update_library()
+    settle(window)
+    assert titles(window) == before and "up to date" in window.toast.text.text()
+    select(window, "Emma")
+    window.library._open_first_file(window.library.active_view().currentIndex())
+    assert "stays in your library" in window.toast.text.text()
+    window.rescan()
+    wait(lambda: window.scan_task is None)
+    settle(window)
+    assert titles(window) == before
 
 
 def test_the_favourite_is_shown_first_and_large(window, disk, tmp_path):
